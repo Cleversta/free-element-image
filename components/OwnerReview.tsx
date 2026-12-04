@@ -330,8 +330,7 @@ export default function OwnerReview() {
           </div>
         </>
       )}
-      {busy && <p role="status">Working…</p>}
-      {notice && <p role="status">{notice}</p>}
+      {(busy || notice) && <p role="status">{notice || "Working…"}</p>}
       {error && <p role="alert">{error}</p>}
     </main>
   );

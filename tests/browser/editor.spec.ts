@@ -13,7 +13,7 @@ test("curated backgrounds switch cleanly and retired saved artwork still loads",
   page.on("pageerror", (error) => errors.push(error.message));
   await page.goto("/create");
   const choices = page.locator(".visualBgGrid button");
-  await expect(choices).toHaveCount(54);
+  await expect(choices).toHaveCount(72);
   await expect(
     choices.filter({ hasText: /^Mountains Landscape$/ }),
   ).toHaveCount(0);
@@ -72,7 +72,11 @@ async function addTree(page: Page) {
     .first()
     .click();
   await page.getByLabel("Search elements").fill("leafy tree");
-  await page.locator(".miniAssetGrid button").first().click();
+  // Skip the "Matches your scene" suggestions and pick the first search result.
+  await page
+    .locator(".miniAssetGrid:not(.matchingElements .miniAssetGrid) button")
+    .first()
+    .click();
   await expect(page.locator(".assetBox")).toHaveCount(1);
 }
 
@@ -307,6 +311,12 @@ test("PNG matches the scene composition, transforms, and SVG background", async 
   await page.getByRole("slider", { name: "Color", exact: true }).fill("90");
   await page.locator(".twoBtns button").first().click();
   await page.locator(".vBoard").click({ position: { x: 10, y: 10 } });
+  // Close the onboarding tip so it does not cover the preview screenshot.
+  const keepCreating = page.getByRole("button", {
+    name: "Keep creating",
+    exact: true,
+  });
+  if (await keepCreating.isVisible()) await keepCreating.click();
   await page
     .locator(".vBoard img")
     .evaluateAll((images) =>
@@ -353,6 +363,10 @@ test("mobile retains canvas proportions and supports adding, editing and undo", 
   const item = await page.locator(".assetBox").boundingBox();
   expect(board!.width / board!.height).toBeCloseTo(1.5, 2);
   expect(item!.width / board!.width).toBeCloseTo((320 * 1.1) / 1200, 2);
+  // Adding an element returns to the canvas; size presets live in properties.
+  await page
+    .getByRole("button", { name: "Layers & properties", exact: true })
+    .click();
   await page.getByRole("button", { name: "200%", exact: true }).click();
   await expect(
     page.getByRole("slider", { name: "Size", exact: true }),

@@ -5,7 +5,7 @@ test("backgrounds can be filtered, searched, saved and undone", async ({
 }) => {
   await page.goto("/create");
   const choices = page.locator(".visualBgGrid button");
-  await expect(choices).toHaveCount(66);
+  await expect(choices).toHaveCount(72);
   await page
     .getByLabel("Background category", { exact: true })
     .selectOption("Skies");

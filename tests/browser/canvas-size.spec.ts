@@ -56,6 +56,11 @@ test("photo framing matches export, survives reload, and resets on mobile", asyn
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/create");
+  // The getting-started tip and the fixed mobile dock overlap the canvas in
+  // screenshots; close the tip and sample only the top of the canvas.
+  await page
+    .getByRole("button", { name: "Close getting started guide", exact: true })
+    .click();
   const buffer = await sharp(
     Buffer.from(
       '<svg width="1200" height="600"><rect width="600" height="600" fill="#ff0000"/><rect x="600" width="600" height="600" fill="#0000ff"/></svg>',
@@ -77,7 +82,9 @@ test("photo framing matches export, survives reload, and resets on mobile", asyn
     const shot = await page
       .getByLabel("Scene canvas", { exact: true })
       .screenshot();
+    const { width = 0, height = 0 } = await sharp(shot).metadata();
     const preview = await sharp(shot)
+      .extract({ left: 0, top: 0, width, height: Math.floor(height * 0.6) })
       .resize(1, 1)
       .removeAlpha()
       .raw()
