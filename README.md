@@ -107,6 +107,7 @@ Recheck these overrides and run the build and tests when upgrading Next.js.
 - `lib/export.ts`: PNG rendering using the same canvas coordinates as the preview.
 - `data/assets.json`: asset catalog.
 - `public/assets/`: bundled SVG artwork.
+- `public/assets/thumbs/`: small WebP previews used by the editor's pickers. After adding or changing artwork, run `node --conditions=react-server --experimental-strip-types scripts/create-thumbnails.mjs`; `npm test` fails if a picker background has no thumbnail.
 - `tests/`: regression and browser tests.
 - `V*.json`: historical version notes, not runtime configuration.
 

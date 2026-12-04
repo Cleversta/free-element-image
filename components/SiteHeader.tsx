@@ -5,7 +5,7 @@ export default function SiteHeader({ active }: { active?: "gallery" }) {
     <nav className="siteHeader" aria-label="Main navigation">
       <Link href="/" className="brandWrap" aria-label="Freelement Images home">
         <img
-          src="/logo.png"
+          src="/logo-96.png"
           alt=""
           className="brandLogo"
           width={42}

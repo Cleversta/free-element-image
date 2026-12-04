@@ -1483,8 +1483,14 @@ a {
   justify-content: space-between;
   margin-bottom: 32px;
 }
-.galleryPage h1 {
+.galleryPage h1,
+.galleryPage .galleryLoadingTitle {
   font-size: clamp(28px, 4vw, 42px);
+}
+.galleryPage .galleryLoadingTitle {
+  font-weight: 700;
+  line-height: 1.2;
+  margin: 0.67em 0;
 }
 .galleryPage p {
   line-height: 1.6;

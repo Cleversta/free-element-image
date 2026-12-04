@@ -18,6 +18,7 @@ import {
 } from "@/lib/groups";
 import assets from "@/data/assets.json";
 import { matchingElements } from "@/lib/matching-elements";
+import { pickerThumbnail } from "@/lib/thumbnails";
 import {
   editableBackground,
   sceneBackgroundKey,
@@ -1195,11 +1196,14 @@ export default function Generator({
           onClose={() => setPublishScene(null)}
         />
       )}
+      <h1 className="srOnly">
+        {photoMode ? "Free online photo editor" : "Free online scene creator"}
+      </h1>
       <header className={`vTop${photoMode ? " photoEditorHeader" : ""}`}>
         <Link href="/" className="vBrand">
           <img
             className="editorLogo"
-            src="/logo.png"
+            src="/logo-96.png"
             alt=""
             width={48}
             height={48}
@@ -1791,7 +1795,11 @@ export default function Generator({
                       }}
                     >
                       {bg.src ? (
-                        <img src={bg.src} alt="" loading="lazy" />
+                        <img
+                          src={pickerThumbnail(bg.src)}
+                          alt=""
+                          loading="lazy"
+                        />
                       ) : (
                         <i>⌁</i>
                       )}
@@ -1826,7 +1834,11 @@ export default function Generator({
                       onClick={() => addAsset(asset)}
                     >
                       <span>
-                        <img src={asset.src} alt="" loading="lazy" />
+                        <img
+                          src={pickerThumbnail(asset.src)}
+                          alt=""
+                          loading="lazy"
+                        />
                         <i>+</i>
                       </span>
                       <small>{pretty(asset.variant)}</small>
@@ -1864,7 +1876,7 @@ export default function Generator({
                 {filtered.map((a) => (
                   <button key={a.id} onClick={() => addAsset(a)}>
                     <span>
-                      <img src={a.src} alt="" loading="lazy" />
+                      <img src={pickerThumbnail(a.src)} alt="" loading="lazy" />
                       <i>+</i>
                     </span>
                     <small>{pretty(a.variant || a.id)}</small>
@@ -2523,8 +2535,8 @@ export default function Generator({
                     onPointerDown={(e) => e.stopPropagation()}
                   >
                     <span>
-                      Drag the photo to move it, or drag a corner/edge handle
-                      to crop
+                      Drag the photo to move it, or drag a corner/edge handle to
+                      crop
                     </span>
                     <button
                       aria-label="Zoom photo out"

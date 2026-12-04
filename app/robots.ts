@@ -3,8 +3,7 @@ import type { MetadataRoute } from "next";
 export const dynamic = "force-dynamic";
 
 const SITE_URL =
-  process.env.SITE_URL?.replace(/\/$/, "") ||
-  "https://freelementimages.site";
+  process.env.SITE_URL?.replace(/\/$/, "") || "https://freelementimages.site";
 
 export default function robots(): MetadataRoute.Robots {
   return {
@@ -22,6 +21,5 @@ export default function robots(): MetadataRoute.Robots {
     },
 
     sitemap: `${SITE_URL}/sitemap.xml`,
-    host: SITE_URL,
   };
 }
