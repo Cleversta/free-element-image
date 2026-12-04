@@ -166,6 +166,17 @@ a {
 .popupRow select option {
   font-size: 13px;
 }
+.popupCheck {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 4px 0 10px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.popupCheck small {
+  font-size: 12px;
+}
 .popupActions {
   display: flex;
   justify-content: flex-end;

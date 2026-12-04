@@ -63,7 +63,12 @@ import {
   updateItem,
 } from "@/lib/scene";
 import type { Asset, Background, Item, Scene, CanvasSize } from "@/lib/scene";
-import { renderScene } from "@/lib/export";
+import {
+  EXPORT_SCALES,
+  maxExportScale,
+  renderScene,
+  type ExportScale,
+} from "@/lib/export";
 import { trackAnalyticsEvent } from "@/lib/analytics";
 
 const STORAGE_KEY = "freelement-scene";
@@ -168,6 +173,8 @@ export default function Generator({
     "png",
   );
   const [downloadQuality, setDownloadQuality] = useState<number>(0.92);
+  const [downloadScale, setDownloadScale] = useState<ExportScale>(1);
+  const [downloadTransparent, setDownloadTransparent] = useState(false);
   const [downloadDialogOpen, setDownloadDialogOpen] = useState<boolean>(false);
   const downloadRef = useRef<HTMLDivElement | null>(null);
   const popupRef = useRef<HTMLDivElement | null>(null);
@@ -942,6 +949,9 @@ export default function Generator({
     exportingRef.current = true;
     setExporting(true);
     setNotice(`Preparing your ${downloadFormat.toUpperCase()}…`);
+    // Canvas size changes can make a chosen scale too large for the browser.
+    const scale = Math.min(downloadScale, maxExportScale(WIDTH, HEIGHT));
+    const transparent = downloadTransparent && downloadFormat !== "jpeg";
     try {
       const blob = await renderScene(
         state.present,
@@ -951,10 +961,11 @@ export default function Generator({
             ? "image/jpeg"
             : "image/webp",
         downloadQuality,
+        { scale, transparent },
       );
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
-      link.download = `freelement-village.${downloadFormat === "png" ? "png" : downloadFormat === "jpeg" ? "jpg" : "webp"}`;
+      link.download = `freelement-village${scale > 1 ? `@${scale}x` : ""}.${downloadFormat === "png" ? "png" : downloadFormat === "jpeg" ? "jpg" : "webp"}`;
       link.href = url;
       document.body.appendChild(link);
       link.click();
@@ -962,14 +973,16 @@ export default function Generator({
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
       trackAnalyticsEvent("scene_downloaded", {
         format: downloadFormat,
-        width: WIDTH,
-        height: HEIGHT,
+        width: WIDTH * scale,
+        height: HEIGHT * scale,
+        scale,
+        transparent,
         elements: state.present.items.length,
         mode: photoMode ? "photo" : "scene",
         render_ms: Math.round(performance.now() - exportStartedAt),
       });
       setNotice(
-        `${downloadFormat.toUpperCase()} downloaded (${WIDTH} × ${HEIGHT}).`,
+        `${downloadFormat.toUpperCase()} downloaded (${WIDTH * scale} × ${HEIGHT * scale}${transparent ? ", transparent" : ""}).`,
       );
     } catch (error) {
       setNotice(
@@ -1195,8 +1208,9 @@ export default function Generator({
                 ref={popupRef}
               >
                 <div className="popupRow">
-                  <label>Format</label>
+                  <label htmlFor="download-format">Format</label>
                   <select
+                    id="download-format"
                     value={downloadFormat}
                     onChange={(e) =>
                       setDownloadFormat(
@@ -1211,8 +1225,9 @@ export default function Generator({
                 </div>
                 {downloadFormat !== "png" && (
                   <div className="popupRow">
-                    <label>Quality</label>
+                    <label htmlFor="download-quality">Quality</label>
                     <input
+                      id="download-quality"
                       type="range"
                       min={0.1}
                       max={1}
@@ -1224,6 +1239,40 @@ export default function Generator({
                     />
                   </div>
                 )}
+                <div className="popupRow">
+                  <label htmlFor="download-scale">Size</label>
+                  <select
+                    id="download-scale"
+                    value={Math.min(
+                      downloadScale,
+                      maxExportScale(WIDTH, HEIGHT),
+                    )}
+                    onChange={(e) =>
+                      setDownloadScale(Number(e.target.value) as ExportScale)
+                    }
+                  >
+                    {EXPORT_SCALES.map((scale) => (
+                      <option
+                        key={scale}
+                        value={scale}
+                        disabled={scale > maxExportScale(WIDTH, HEIGHT)}
+                      >
+                        {scale === 1 ? "Standard" : `${scale}× (print)`} ·{" "}
+                        {WIDTH * scale} × {HEIGHT * scale}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <label className="popupCheck">
+                  <input
+                    type="checkbox"
+                    checked={downloadTransparent && downloadFormat !== "jpeg"}
+                    disabled={downloadFormat === "jpeg"}
+                    onChange={(e) => setDownloadTransparent(e.target.checked)}
+                  />
+                  Transparent background
+                  {downloadFormat === "jpeg" && <small> (PNG or WebP)</small>}
+                </label>
                 <div className="popupActions">
                   <button
                     className="btnAlt"
@@ -1888,6 +1937,9 @@ export default function Generator({
                         "assetBox " +
                         (selected ? "selected " : "") +
                         (it.locked ? "locked" : "")
+                      }
+                      data-background-layer={
+                        it.backgroundScene ? "" : undefined
                       }
                       tabIndex={0}
                       aria-label={
