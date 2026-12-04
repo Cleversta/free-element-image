@@ -210,6 +210,108 @@ export const starterScenes: {
     exercise:
       "Start with three accents of different sizes. If the meadow begins to feel crowded, remove one and compare the result using Undo and Redo.",
   },
+  {
+    slug: "misty-pine-lake",
+    background: {
+      name: "Misty Pine Lake",
+      description:
+        "A still mountain lake sits between misty pine-covered ridges.",
+      sky: "#b9d0d0",
+      ground: "#587866",
+      src: "/assets/crafted-landscapes/misty-pine-lake.svg",
+      kind: "full",
+    },
+    heading: "Let the mist set the mood",
+    composition:
+      "Pines frame both sides of this calm lake, so keep the middle of the water open. Add a small cabin or rowing boat near the shore, and keep distant details pale and small so the mist still reads as depth.",
+    exercise:
+      "Try a scene with one main subject only. If you add a second object, make it much smaller and place it farther back.",
+  },
+  {
+    slug: "autumn-river-valley",
+    background: {
+      name: "Autumn River Valley",
+      description:
+        "Warm autumn hills frame a winding river beneath a soft evening sky.",
+      sky: "#e9b88d",
+      ground: "#816346",
+      src: "/assets/crafted-landscapes/autumn-river-valley.svg",
+      kind: "full",
+    },
+    heading: "Lead the eye along the river",
+    composition:
+      "The river winds from the foreground toward the evening sun. Place added objects beside the water rather than across it, and repeat warm autumn colors so new details feel part of the season.",
+    exercise:
+      "Add one larger tree near a bottom corner and a smaller one higher up the hills. Compare how the size difference changes the sense of distance.",
+  },
+  {
+    slug: "moonlit-desert-dunes",
+    background: {
+      name: "Moonlit Desert Dunes",
+      description:
+        "Quiet blue dunes roll beneath a bright moon and distant stars.",
+      sky: "#354768",
+      ground: "#8c7892",
+      src: "/assets/crafted-landscapes/moonlit-desert-dunes.svg",
+      kind: "full",
+    },
+    heading: "Keep the night quiet",
+    composition:
+      "Dark blue dunes and a bright crescent moon give this scene a calm, open feel. Add only a few elements, such as a lone tent or cactus, and leave plenty of empty sky around the moon.",
+    exercise:
+      "Lower an element's opacity slightly so it sits in the moonlight. Use Undo to compare it with full opacity.",
+  },
+  {
+    slug: "tropical-lagoon",
+    background: {
+      name: "Tropical Lagoon",
+      description:
+        "A turquoise lagoon meets a palm-lined shore and faraway islands.",
+      sky: "#92d7df",
+      ground: "#438c6e",
+      src: "/assets/crafted-landscapes/tropical-lagoon.svg",
+      kind: "full",
+    },
+    heading: "Keep the shoreline open",
+    composition:
+      "Two palms already frame the turquoise lagoon. Add beach details on the sand in the foreground, and leave the water and distant islands clear so the horizon stays easy to follow.",
+    exercise:
+      "Place one object in the shallows and one on the sand. Resize them until the closer object clearly looks nearer.",
+  },
+  {
+    slug: "bluebell-woodland",
+    background: {
+      name: "Bluebell Woodland",
+      description:
+        "Soft morning light falls across a woodland carpeted with bluebells.",
+      sky: "#c5d8d3",
+      ground: "#597658",
+      src: "/assets/crafted-landscapes/bluebell-woodland.svg",
+      kind: "full",
+    },
+    heading: "Work with the morning light",
+    composition:
+      "Soft light glows through the gap between the tall pines. Keep that bright center visible, place added trees or animals toward the edges, and let the bluebells along the bottom stay in view.",
+    exercise:
+      "Add a small animal on the path of light, then try it at the side instead. Decide which placement draws the eye better.",
+  },
+  {
+    slug: "cloud-top-islands",
+    background: {
+      name: "Cloud Top Islands",
+      description:
+        "Green floating islands drift among bright clouds in an open sky.",
+      sky: "#89c9e3",
+      ground: "#539778",
+      src: "/assets/crafted-landscapes/cloud-top-islands.svg",
+      kind: "full",
+    },
+    heading: "Build on the floating islands",
+    composition:
+      "The green islands drift among the clouds, so place buildings and trees on top of them rather than in the open sky. Smaller objects on the farther islands help the scene feel deep.",
+    exercise:
+      "Turn one island into a tiny village with three or four elements. Keep the other islands simple so the village stands out.",
+  },
 ];
 
 export function starterScene(slug: string) {

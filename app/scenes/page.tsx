@@ -5,7 +5,7 @@ import { pageMetadata } from "@/lib/seo";
 
 export const metadata = pageMetadata(
   "Landscape Starter Scenes",
-  "Choose from 12 illustrated landscapes, learn a composition tip, and open a scene in the free editor.",
+  "Choose from 18 illustrated landscapes, learn a composition tip, and open a scene in the free editor.",
   "/scenes",
 );
 export default function ScenesPage() {
