@@ -3,6 +3,7 @@
 import { duplicateSelection, groupSelection } from "@/lib/groups";
 import { catOf, pretty } from "@/lib/editor-catalog";
 import Prop from "./Prop";
+import type { MobilePanel } from "./types";
 import {
   clamp,
   itemDimensions,
@@ -14,8 +15,6 @@ import {
   type Scene,
   type TextFont,
 } from "@/lib/scene";
-
-export type MobilePanel = "none" | "tools" | "properties";
 
 /** Right-hand editor panel: layers list and the selected element's properties. */
 export default function PropertiesPanel({

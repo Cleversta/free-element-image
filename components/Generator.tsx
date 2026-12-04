@@ -2,23 +2,25 @@
 
 import Link from "next/link";
 import EditorIcon from "./EditorIcon";
-import { BLOB_NAMES, BLOB_COLORS } from "@/lib/blob-shapes";
 import PublishDialog from "./PublishDialog";
 import MyCreations from "./MyCreations";
 import { getProject, listProjects, putProject } from "@/lib/projects";
 import { projectThumbnail } from "@/lib/project-thumbnail";
 import CanvasViewport from "./CanvasViewport";
 import { useEffect, useMemo, useReducer, useRef, useState } from "react";
-import { SCENE_MOODS, moodImage, type SceneMood } from "@/lib/scene-mood";
+import { moodImage } from "@/lib/scene-mood";
 import { groupMembers, resizeGroup } from "@/lib/groups";
 import assets from "@/data/assets.json";
 import { matchingElements } from "@/lib/matching-elements";
-import { pickerThumbnail } from "@/lib/thumbnails";
-import { catOf, cats, icon, pick, pretty } from "@/lib/editor-catalog";
-import PropertiesPanel, { type MobilePanel } from "./editor/PropertiesPanel";
+import { catOf, cats, pick, pretty } from "@/lib/editor-catalog";
+import PropertiesPanel from "./editor/PropertiesPanel";
+import BackgroundPicker from "./editor/BackgroundPicker";
+import DrawTools from "./editor/DrawTools";
+import ElementPicker from "./editor/ElementPicker";
+import ShapeTools from "./editor/ShapeTools";
+import type { MobilePanel, Section } from "./editor/types";
 import {
   editableBackground,
-  sceneBackgroundKey,
   replaceBackground,
   adoptBackgroundLayers,
   unpackBackground,
@@ -34,8 +36,6 @@ import {
   textFontFamily,
   type TextFont,
   shapeAsset,
-  SHAPE_NAMES,
-  EFFECT_NAMES,
   itemDimensions,
   photoBackground,
   photoAsset,
@@ -48,7 +48,6 @@ import {
   ITEM_WIDTH,
   ITEM_HEIGHT,
   clamp,
-  backgroundKey,
   initialState,
   normalizeRotation,
   removeItem,
@@ -70,16 +69,6 @@ const defaultScene: Scene = {
     backgrounds[0],
   items: [],
 };
-type Section =
-  | "backgrounds"
-  | "elements"
-  | "decorations"
-  | "others"
-  | "text"
-  | "uploads"
-  | "shapes"
-  | "effects"
-  | "draw";
 
 export default function Generator({
   sharedScene,
@@ -1373,153 +1362,20 @@ export default function Generator({
             </button>
           </div>
           {section === "draw" ? (
-            <section className="creationPanel" aria-label="Drawing tools">
-              <div className="panelTitle">
-                <b>Draw</b>
-              </div>
-              <p>
-                Draw directly on the canvas. Each stroke becomes an editable
-                layer.
-              </p>
-              <label>
-                Brush
-                <select
-                  aria-label="Brush type"
-                  value={brushKind}
-                  onChange={(event) => setBrushKind(event.target.value)}
-                >
-                  {["Pen", "Path", "Flowers", "Grass", "Clouds"].map((kind) => (
-                    <option key={kind}>{kind}</option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                Brush color{" "}
-                <input
-                  type="color"
-                  aria-label="Brush color"
-                  value={brushColor}
-                  onChange={(e) => setBrushColor(e.target.value)}
-                />
-              </label>
-              <label>
-                Brush size{" "}
-                <input
-                  type="range"
-                  aria-label="Brush size"
-                  min="2"
-                  max="20"
-                  value={brushSize}
-                  onChange={(e) => setBrushSize(+e.target.value)}
-                />
-                <output>{brushSize} px</output>
-              </label>
-              {stampBrush && (
-                <label>
-                  Spacing
-                  <input
-                    type="range"
-                    aria-label="Brush spacing"
-                    min="20"
-                    max="150"
-                    value={brushSpacing}
-                    onChange={(event) => setBrushSpacing(+event.target.value)}
-                  />
-                  <output>{brushSpacing} px</output>
-                </label>
-              )}
-              <button onClick={() => selectSection("elements")}>
-                Done drawing
-              </button>
-              <p>
-                Use Undo to remove a stroke. Select a drawing after finishing to
-                move, resize, recolor, or delete it.
-              </p>
-            </section>
+            <DrawTools
+              brushKind={brushKind}
+              setBrushKind={setBrushKind}
+              brushColor={brushColor}
+              setBrushColor={setBrushColor}
+              brushSize={brushSize}
+              setBrushSize={setBrushSize}
+              brushSpacing={brushSpacing}
+              setBrushSpacing={setBrushSpacing}
+              stampBrush={stampBrush}
+              selectSection={selectSection}
+            />
           ) : section === "shapes" || section === "effects" ? (
-            <section
-              className="creationPanel"
-              aria-label={
-                section === "effects" ? "Effect tools" : "Shape tools"
-              }
-            >
-              <div className="panelTitle">
-                <b>{section === "effects" ? "Effects" : "Shapes"}</b>
-              </div>
-              <p>
-                Add shapes, blobs, sparkles, glows, and decorative effects.
-                Customize their colors and opacity in either editor.
-              </p>
-              {(section === "effects"
-                ? [{ title: "Decorative effects", kinds: [...EFFECT_NAMES] }]
-                : [
-                    {
-                      title: "Blobs",
-                      kinds: SHAPE_NAMES.filter(
-                        (kind) =>
-                          kind === "Blob" ||
-                          kind === "Organic blob" ||
-                          BLOB_NAMES.includes(
-                            kind as (typeof BLOB_NAMES)[number],
-                          ),
-                      ),
-                    },
-                    {
-                      title: "Basic shapes",
-                      kinds: SHAPE_NAMES.filter(
-                        (kind) =>
-                          kind !== "Drawing" &&
-                          !EFFECT_NAMES.includes(
-                            kind as (typeof EFFECT_NAMES)[number],
-                          ) &&
-                          kind !== "Blob" &&
-                          kind !== "Organic blob" &&
-                          !BLOB_NAMES.includes(
-                            kind as (typeof BLOB_NAMES)[number],
-                          ),
-                      ),
-                    },
-                  ]
-              ).map((group) => (
-                <div key={group.title} className="shapeCollection">
-                  <h3>
-                    {group.title} <small>{group.kinds.length}</small>
-                  </h3>
-                  <div className="shapeGrid">
-                    {group.kinds.map((kind, index) => {
-                      const asset = shapeAsset({
-                        kind,
-                        fill:
-                          group.title === "Blobs"
-                            ? BLOB_COLORS[index % BLOB_COLORS.length]
-                            : kind === "Soft glow"
-                              ? "#ffc76b"
-                              : kind === "Gradient orb"
-                                ? "#a98ae8"
-                                : "#438568",
-                        stroke: "#183c2c",
-                        strokeWidth: kind === "Line" ? 6 : 0,
-                      });
-                      return (
-                        <button
-                          key={kind}
-                          disabled={!ready}
-                          aria-label={`Add ${kind.toLowerCase()}`}
-                          onClick={() => addAsset(asset)}
-                        >
-                          <img src={asset.src} alt="" />
-                          <span>{kind}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              ))}
-              <p className="creationHint">
-                Drag to move. Use the corners to resize, and Element Properties
-                to style.
-              </p>
-            </section>
+            <ShapeTools section={section} ready={ready} addAsset={addAsset} />
           ) : section === "text" ? (
             <section className="creationPanel" aria-label="Text tools">
               <div className="panelTitle">
@@ -1603,203 +1459,34 @@ export default function Generator({
               </p>
             </section>
           ) : section === "backgrounds" ? (
-            <>
-              <div className="panelTitle">
-                <b>Scene background</b>
-                <small>
-                  {filteredBackgrounds.length} / {backgrounds.length}{" "}
-                  backgrounds
-                </small>
-              </div>
-              <p className="backgroundIntro">
-                Start simple with a sky, gradient, or open landscape. Add your
-                own objects to build the image.
-              </p>
-              {!backgrounds.some(
-                (bg) => sceneBackgroundKey(bg) === sceneBackgroundKey(baseBg),
-              ) && (
-                <p className="backgroundIntro">
-                  Your saved background is preserved. Choose a scene to replace
-                  it.
-                </p>
-              )}
-              <button
-                className="creationSecondary"
-                disabled={!ready || uploading}
-                onClick={() => backgroundPhotoInput.current?.click()}
-              >
-                {uploading ? "Opening image…" : "Use your photo as background"}
-              </button>
-              <button
-                className="creationSecondary"
-                onClick={() => selectSection("elements")}
-              >
-                Find elements for this scene
-              </button>
-              <label className="sceneMoodControl">
-                Scene mood
-                <select
-                  aria-label="Scene mood"
-                  value={state.present.mood ?? "Original"}
-                  onChange={(event) =>
-                    change((scene) => ({
-                      ...scene,
-                      mood: event.target.value as SceneMood,
-                    }))
-                  }
-                >
-                  {SCENE_MOODS.map((mood) => (
-                    <option key={mood}>{mood}</option>
-                  ))}
-                </select>
-              </label>
-              <div className="backgroundFilters">
-                <label className="srOnly" htmlFor="background-search">
-                  Search backgrounds
-                </label>
-                <input
-                  id="background-search"
-                  type="search"
-                  placeholder="Search backgrounds…"
-                  value={backgroundSearch}
-                  onChange={(e) => setBackgroundSearch(e.target.value)}
-                />
-                <label className="srOnly" htmlFor="background-category">
-                  Background category
-                </label>
-                <select
-                  id="background-category"
-                  value={backgroundCategory}
-                  onChange={(e) => setBackgroundCategory(e.target.value)}
-                >
-                  {[
-                    "All",
-                    "Skies",
-                    "Gradients",
-                    "Open landscapes",
-                    "Colors",
-                    "Full scenes",
-                  ].map((category) => (
-                    <option key={category}>{category}</option>
-                  ))}
-                </select>
-              </div>
-              {!filteredBackgrounds.length && (
-                <p className="backgroundIntro">
-                  No backgrounds match. Try another search or category.
-                </p>
-              )}
-              <div className="visualBgGrid">
-                {filteredBackgrounds.map((bg) => (
-                  <button
-                    key={backgroundKey(bg)}
-                    title={bg.description || bg.name}
-                    aria-pressed={
-                      sceneBackgroundKey(baseBg) === sceneBackgroundKey(bg)
-                    }
-                    className={
-                      sceneBackgroundKey(baseBg) === sceneBackgroundKey(bg)
-                        ? "selected"
-                        : ""
-                    }
-                    onClick={() => chooseBackground(bg)}
-                  >
-                    <span
-                      style={{
-                        aspectRatio: "3 / 2",
-                        background: `linear-gradient(${bg.sky} 0 58%,${bg.ground} 58%)`,
-                      }}
-                    >
-                      {bg.src ? (
-                        <img
-                          src={pickerThumbnail(bg.src)}
-                          alt=""
-                          loading="lazy"
-                        />
-                      ) : (
-                        <i>⌁</i>
-                      )}
-                    </span>
-                    <small>{bg.name}</small>
-                  </button>
-                ))}
-              </div>
-            </>
+            <BackgroundPicker
+              state={state}
+              baseBg={baseBg}
+              change={change}
+              chooseBackground={chooseBackground}
+              filteredBackgrounds={filteredBackgrounds}
+              backgroundCategory={backgroundCategory}
+              setBackgroundCategory={setBackgroundCategory}
+              backgroundSearch={backgroundSearch}
+              setBackgroundSearch={setBackgroundSearch}
+              backgroundPhotoInput={backgroundPhotoInput}
+              uploading={uploading}
+              ready={ready}
+              selectSection={selectSection}
+            />
           ) : (
-            <>
-              <div className="panelTitle">
-                <b>
-                  {section === "decorations" ? "Village details" : "Elements"}
-                </b>
-                <small>{sectionCats.length} groups</small>
-              </div>
-              <section
-                className="matchingElements"
-                aria-label="Matching scene elements"
-              >
-                <h3>
-                  Matches your scene <small>{matching.name}</small>
-                </h3>
-                <p>Choose an object to add it to your artwork.</p>
-                <div className="miniAssetGrid">
-                  {matching.assets.map((asset) => (
-                    <button
-                      key={asset.id}
-                      disabled={!ready}
-                      aria-label={`Add matching ${pretty(asset.variant)}`}
-                      onClick={() => addAsset(asset)}
-                    >
-                      <span>
-                        <img
-                          src={pickerThumbnail(asset.src)}
-                          alt=""
-                          loading="lazy"
-                        />
-                        <i>+</i>
-                      </span>
-                      <small>{pretty(asset.variant)}</small>
-                    </button>
-                  ))}
-                </div>
-              </section>
-              <div className="categoryTiles">
-                {sectionCats.map((c) => (
-                  <button
-                    key={c}
-                    aria-pressed={pickerCat === c}
-                    className={pickerCat === c ? "on" : ""}
-                    onClick={() => setPickerCat(c)}
-                  >
-                    <span>{icon(c)}</span>
-                    <small>{pretty(c)}</small>
-                  </button>
-                ))}
-              </div>
-              <input
-                className="vSearch"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                aria-label="Search elements"
-                placeholder="Search elements..."
-              />
-              <div className="assetCount">{filtered.length} elements</div>
-              {!filtered.length && (
-                <p className="noSelection">
-                  No matching elements. Try another category or search.
-                </p>
-              )}
-              <div className="miniAssetGrid">
-                {filtered.map((a) => (
-                  <button key={a.id} onClick={() => addAsset(a)}>
-                    <span>
-                      <img src={pickerThumbnail(a.src)} alt="" loading="lazy" />
-                      <i>+</i>
-                    </span>
-                    <small>{pretty(a.variant || a.id)}</small>
-                  </button>
-                ))}
-              </div>
-            </>
+            <ElementPicker
+              section={section}
+              sectionCats={sectionCats}
+              pickerCat={pickerCat}
+              setPickerCat={setPickerCat}
+              search={search}
+              setSearch={setSearch}
+              filtered={filtered}
+              matching={matching}
+              ready={ready}
+              addAsset={addAsset}
+            />
           )}
         </aside>
 
