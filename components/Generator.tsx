@@ -2,25 +2,29 @@
 
 import Link from "next/link";
 import EditorIcon from "./EditorIcon";
-import { BLOB_NAMES, BLOB_COLORS } from "@/lib/blob-shapes";
 import PublishDialog from "./PublishDialog";
 import MyCreations from "./MyCreations";
 import { getProject, listProjects, putProject } from "@/lib/projects";
 import { projectThumbnail } from "@/lib/project-thumbnail";
 import CanvasViewport from "./CanvasViewport";
 import { useEffect, useMemo, useReducer, useRef, useState } from "react";
-import { SCENE_MOODS, moodImage, type SceneMood } from "@/lib/scene-mood";
-import {
-  duplicateSelection,
-  groupMembers,
-  groupSelection,
-  resizeGroup,
-} from "@/lib/groups";
+import { moodImage } from "@/lib/scene-mood";
+import { groupMembers, resizeGroup } from "@/lib/groups";
 import assets from "@/data/assets.json";
 import { matchingElements } from "@/lib/matching-elements";
+import { catOf, cats, pick, pretty } from "@/lib/editor-catalog";
+import PhotoCropControls from "./editor/PhotoCropControls";
+import PhotoModePanel from "./editor/PhotoModePanel";
+import PhotoCropOverlay from "./editor/PhotoCropOverlay";
+import FirstCreationGuide from "./editor/FirstCreationGuide";
+import PropertiesPanel from "./editor/PropertiesPanel";
+import BackgroundPicker from "./editor/BackgroundPicker";
+import DrawTools from "./editor/DrawTools";
+import ElementPicker from "./editor/ElementPicker";
+import ShapeTools from "./editor/ShapeTools";
+import type { MobilePanel, Section } from "./editor/types";
 import {
   editableBackground,
-  sceneBackgroundKey,
   replaceBackground,
   adoptBackgroundLayers,
   unpackBackground,
@@ -36,10 +40,7 @@ import {
   textFontFamily,
   type TextFont,
   shapeAsset,
-  SHAPE_NAMES,
-  EFFECT_NAMES,
   itemDimensions,
-  moveLayer,
   photoBackground,
   photoAsset,
   CANVAS_SIZES,
@@ -51,7 +52,6 @@ import {
   ITEM_WIDTH,
   ITEM_HEIGHT,
   clamp,
-  backgroundKey,
   initialState,
   normalizeRotation,
   removeItem,
@@ -63,87 +63,14 @@ import {
   updateItem,
 } from "@/lib/scene";
 import type { Asset, Background, Item, Scene, CanvasSize } from "@/lib/scene";
-import { renderScene } from "@/lib/export";
+import {
+  EXPORT_SCALES,
+  maxExportScale,
+  renderScene,
+  type ExportScale,
+} from "@/lib/export";
 import { trackAnalyticsEvent } from "@/lib/analytics";
 
-const aliases: Record<string, string> = {
-  background: "backgrounds",
-  tree: "trees",
-  mountain: "mountains",
-  building: "buildings",
-  animal: "animals",
-  character: "people",
-  decoration: "decorations",
-  effect: "effects",
-  plant: "plants",
-  structure: "structures",
-  flower: "flowers",
-  "small-tree": "small-trees",
-  "garden-equipment": "garden-equipment",
-  "village-prop": "village-props",
-  gras: "grass",
-};
-const CAT_ORDER = [
-  "mountains",
-  "trees",
-  "small-trees",
-  "flowers",
-  "grass",
-  "plants",
-  "bushes",
-  "rocks",
-  "buildings",
-  "structures",
-  "village-props",
-  "garden-equipment",
-  "decorations",
-  "animals",
-  "people",
-  "vehicles",
-  "water",
-  "terrain",
-  "effects",
-  "sky",
-];
-const catOf = (asset: Asset) => aliases[asset.type] || asset.type;
-const cats = CAT_ORDER.filter((category) =>
-  assets.some((asset) => catOf(asset) === category),
-);
-const pretty = (value: string) =>
-  value
-    .replace(/\.svg$/i, "")
-    .replace(/[_]+/g, "-")
-    .replace(/[-_]+\d+$/g, "")
-    .replace(/[-_]+/g, " ")
-    .replace(/\s+/g, " ")
-    .trim()
-    .replace(/\b\w/g, (char) => char.toUpperCase());
-const icon = (category: string) =>
-  (
-    ({
-      mountains: "△",
-      trees: "🌳",
-      "small-trees": "🌱",
-      flowers: "🌸",
-      grass: "🌿",
-      plants: "🍃",
-      rocks: "◆",
-      buildings: "⌂",
-      structures: "▥",
-      "village-props": "🪵",
-      "garden-equipment": "🛠",
-      decorations: "✦",
-      animals: "🐄",
-      people: "●",
-      vehicles: "🚲",
-      water: "≈",
-      terrain: "◒",
-      effects: "✧",
-      sky: "☀",
-    }) as Record<string, string>
-  )[category] || "◇";
-const pick = <T,>(values: T[]) =>
-  values[Math.floor(Math.random() * values.length)];
 const STORAGE_KEY = "freelement-scene";
 const defaultScene: Scene = {
   baseBg:
@@ -151,16 +78,6 @@ const defaultScene: Scene = {
     backgrounds[0],
   items: [],
 };
-type Section =
-  | "backgrounds"
-  | "elements"
-  | "decorations"
-  | "others"
-  | "text"
-  | "uploads"
-  | "shapes"
-  | "effects"
-  | "draw";
 
 export default function Generator({
   sharedScene,
@@ -175,9 +92,7 @@ export default function Generator({
   openCreations?: boolean;
   photoMode?: boolean;
 }) {
-  const [mobilePanel, setMobilePanel] = useState<
-    "none" | "tools" | "properties"
-  >("none");
+  const [mobilePanel, setMobilePanel] = useState<MobilePanel>("none");
   const [photoMode, setPhotoMode] = useState(initialPhotoMode);
   const startingScene: Scene = photoMode
     ? {
@@ -258,6 +173,8 @@ export default function Generator({
     "png",
   );
   const [downloadQuality, setDownloadQuality] = useState<number>(0.92);
+  const [downloadScale, setDownloadScale] = useState<ExportScale>(1);
+  const [downloadTransparent, setDownloadTransparent] = useState(false);
   const [downloadDialogOpen, setDownloadDialogOpen] = useState<boolean>(false);
   const downloadRef = useRef<HTMLDivElement | null>(null);
   const popupRef = useRef<HTMLDivElement | null>(null);
@@ -1032,6 +949,9 @@ export default function Generator({
     exportingRef.current = true;
     setExporting(true);
     setNotice(`Preparing your ${downloadFormat.toUpperCase()}…`);
+    // Canvas size changes can make a chosen scale too large for the browser.
+    const scale = Math.min(downloadScale, maxExportScale(WIDTH, HEIGHT));
+    const transparent = downloadTransparent && downloadFormat !== "jpeg";
     try {
       const blob = await renderScene(
         state.present,
@@ -1041,10 +961,11 @@ export default function Generator({
             ? "image/jpeg"
             : "image/webp",
         downloadQuality,
+        { scale, transparent },
       );
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
-      link.download = `freelement-village.${downloadFormat === "png" ? "png" : downloadFormat === "jpeg" ? "jpg" : "webp"}`;
+      link.download = `freelement-village${scale > 1 ? `@${scale}x` : ""}.${downloadFormat === "png" ? "png" : downloadFormat === "jpeg" ? "jpg" : "webp"}`;
       link.href = url;
       document.body.appendChild(link);
       link.click();
@@ -1052,14 +973,16 @@ export default function Generator({
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
       trackAnalyticsEvent("scene_downloaded", {
         format: downloadFormat,
-        width: WIDTH,
-        height: HEIGHT,
+        width: WIDTH * scale,
+        height: HEIGHT * scale,
+        scale,
+        transparent,
         elements: state.present.items.length,
         mode: photoMode ? "photo" : "scene",
         render_ms: Math.round(performance.now() - exportStartedAt),
       });
       setNotice(
-        `${downloadFormat.toUpperCase()} downloaded (${WIDTH} × ${HEIGHT}).`,
+        `${downloadFormat.toUpperCase()} downloaded (${WIDTH * scale} × ${HEIGHT * scale}${transparent ? ", transparent" : ""}).`,
       );
     } catch (error) {
       setNotice(
@@ -1195,11 +1118,14 @@ export default function Generator({
           onClose={() => setPublishScene(null)}
         />
       )}
+      <h1 className="srOnly">
+        {photoMode ? "Free online photo editor" : "Free online scene creator"}
+      </h1>
       <header className={`vTop${photoMode ? " photoEditorHeader" : ""}`}>
         <Link href="/" className="vBrand">
           <img
             className="editorLogo"
-            src="/logo.png"
+            src="/logo-96.png"
             alt=""
             width={48}
             height={48}
@@ -1282,8 +1208,9 @@ export default function Generator({
                 ref={popupRef}
               >
                 <div className="popupRow">
-                  <label>Format</label>
+                  <label htmlFor="download-format">Format</label>
                   <select
+                    id="download-format"
                     value={downloadFormat}
                     onChange={(e) =>
                       setDownloadFormat(
@@ -1298,8 +1225,9 @@ export default function Generator({
                 </div>
                 {downloadFormat !== "png" && (
                   <div className="popupRow">
-                    <label>Quality</label>
+                    <label htmlFor="download-quality">Quality</label>
                     <input
+                      id="download-quality"
                       type="range"
                       min={0.1}
                       max={1}
@@ -1311,6 +1239,40 @@ export default function Generator({
                     />
                   </div>
                 )}
+                <div className="popupRow">
+                  <label htmlFor="download-scale">Size</label>
+                  <select
+                    id="download-scale"
+                    value={Math.min(
+                      downloadScale,
+                      maxExportScale(WIDTH, HEIGHT),
+                    )}
+                    onChange={(e) =>
+                      setDownloadScale(Number(e.target.value) as ExportScale)
+                    }
+                  >
+                    {EXPORT_SCALES.map((scale) => (
+                      <option
+                        key={scale}
+                        value={scale}
+                        disabled={scale > maxExportScale(WIDTH, HEIGHT)}
+                      >
+                        {scale === 1 ? "Standard" : `${scale}× (print)`} ·{" "}
+                        {WIDTH * scale} × {HEIGHT * scale}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <label className="popupCheck">
+                  <input
+                    type="checkbox"
+                    checked={downloadTransparent && downloadFormat !== "jpeg"}
+                    disabled={downloadFormat === "jpeg"}
+                    onChange={(e) => setDownloadTransparent(e.target.checked)}
+                  />
+                  Transparent background
+                  {downloadFormat === "jpeg" && <small> (PNG or WebP)</small>}
+                </label>
                 <div className="popupActions">
                   <button
                     className="btnAlt"
@@ -1453,153 +1415,20 @@ export default function Generator({
             </button>
           </div>
           {section === "draw" ? (
-            <section className="creationPanel" aria-label="Drawing tools">
-              <div className="panelTitle">
-                <b>Draw</b>
-              </div>
-              <p>
-                Draw directly on the canvas. Each stroke becomes an editable
-                layer.
-              </p>
-              <label>
-                Brush
-                <select
-                  aria-label="Brush type"
-                  value={brushKind}
-                  onChange={(event) => setBrushKind(event.target.value)}
-                >
-                  {["Pen", "Path", "Flowers", "Grass", "Clouds"].map((kind) => (
-                    <option key={kind}>{kind}</option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                Brush color{" "}
-                <input
-                  type="color"
-                  aria-label="Brush color"
-                  value={brushColor}
-                  onChange={(e) => setBrushColor(e.target.value)}
-                />
-              </label>
-              <label>
-                Brush size{" "}
-                <input
-                  type="range"
-                  aria-label="Brush size"
-                  min="2"
-                  max="20"
-                  value={brushSize}
-                  onChange={(e) => setBrushSize(+e.target.value)}
-                />
-                <output>{brushSize} px</output>
-              </label>
-              {stampBrush && (
-                <label>
-                  Spacing
-                  <input
-                    type="range"
-                    aria-label="Brush spacing"
-                    min="20"
-                    max="150"
-                    value={brushSpacing}
-                    onChange={(event) => setBrushSpacing(+event.target.value)}
-                  />
-                  <output>{brushSpacing} px</output>
-                </label>
-              )}
-              <button onClick={() => selectSection("elements")}>
-                Done drawing
-              </button>
-              <p>
-                Use Undo to remove a stroke. Select a drawing after finishing to
-                move, resize, recolor, or delete it.
-              </p>
-            </section>
+            <DrawTools
+              brushKind={brushKind}
+              setBrushKind={setBrushKind}
+              brushColor={brushColor}
+              setBrushColor={setBrushColor}
+              brushSize={brushSize}
+              setBrushSize={setBrushSize}
+              brushSpacing={brushSpacing}
+              setBrushSpacing={setBrushSpacing}
+              stampBrush={stampBrush}
+              selectSection={selectSection}
+            />
           ) : section === "shapes" || section === "effects" ? (
-            <section
-              className="creationPanel"
-              aria-label={
-                section === "effects" ? "Effect tools" : "Shape tools"
-              }
-            >
-              <div className="panelTitle">
-                <b>{section === "effects" ? "Effects" : "Shapes"}</b>
-              </div>
-              <p>
-                Add shapes, blobs, sparkles, glows, and decorative effects.
-                Customize their colors and opacity in either editor.
-              </p>
-              {(section === "effects"
-                ? [{ title: "Decorative effects", kinds: [...EFFECT_NAMES] }]
-                : [
-                    {
-                      title: "Blobs",
-                      kinds: SHAPE_NAMES.filter(
-                        (kind) =>
-                          kind === "Blob" ||
-                          kind === "Organic blob" ||
-                          BLOB_NAMES.includes(
-                            kind as (typeof BLOB_NAMES)[number],
-                          ),
-                      ),
-                    },
-                    {
-                      title: "Basic shapes",
-                      kinds: SHAPE_NAMES.filter(
-                        (kind) =>
-                          kind !== "Drawing" &&
-                          !EFFECT_NAMES.includes(
-                            kind as (typeof EFFECT_NAMES)[number],
-                          ) &&
-                          kind !== "Blob" &&
-                          kind !== "Organic blob" &&
-                          !BLOB_NAMES.includes(
-                            kind as (typeof BLOB_NAMES)[number],
-                          ),
-                      ),
-                    },
-                  ]
-              ).map((group) => (
-                <div key={group.title} className="shapeCollection">
-                  <h3>
-                    {group.title} <small>{group.kinds.length}</small>
-                  </h3>
-                  <div className="shapeGrid">
-                    {group.kinds.map((kind, index) => {
-                      const asset = shapeAsset({
-                        kind,
-                        fill:
-                          group.title === "Blobs"
-                            ? BLOB_COLORS[index % BLOB_COLORS.length]
-                            : kind === "Soft glow"
-                              ? "#ffc76b"
-                              : kind === "Gradient orb"
-                                ? "#a98ae8"
-                                : "#438568",
-                        stroke: "#183c2c",
-                        strokeWidth: kind === "Line" ? 6 : 0,
-                      });
-                      return (
-                        <button
-                          key={kind}
-                          disabled={!ready}
-                          aria-label={`Add ${kind.toLowerCase()}`}
-                          onClick={() => addAsset(asset)}
-                        >
-                          <img src={asset.src} alt="" />
-                          <span>{kind}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              ))}
-              <p className="creationHint">
-                Drag to move. Use the corners to resize, and Element Properties
-                to style.
-              </p>
-            </section>
+            <ShapeTools section={section} ready={ready} addAsset={addAsset} />
           ) : section === "text" ? (
             <section className="creationPanel" aria-label="Text tools">
               <div className="panelTitle">
@@ -1683,195 +1512,34 @@ export default function Generator({
               </p>
             </section>
           ) : section === "backgrounds" ? (
-            <>
-              <div className="panelTitle">
-                <b>Scene background</b>
-                <small>
-                  {filteredBackgrounds.length} / {backgrounds.length}{" "}
-                  backgrounds
-                </small>
-              </div>
-              <p className="backgroundIntro">
-                Start simple with a sky, gradient, or open landscape. Add your
-                own objects to build the image.
-              </p>
-              {!backgrounds.some(
-                (bg) => sceneBackgroundKey(bg) === sceneBackgroundKey(baseBg),
-              ) && (
-                <p className="backgroundIntro">
-                  Your saved background is preserved. Choose a scene to replace
-                  it.
-                </p>
-              )}
-              <button
-                className="creationSecondary"
-                disabled={!ready || uploading}
-                onClick={() => backgroundPhotoInput.current?.click()}
-              >
-                {uploading ? "Opening image…" : "Use your photo as background"}
-              </button>
-              <button
-                className="creationSecondary"
-                onClick={() => selectSection("elements")}
-              >
-                Find elements for this scene
-              </button>
-              <label className="sceneMoodControl">
-                Scene mood
-                <select
-                  aria-label="Scene mood"
-                  value={state.present.mood ?? "Original"}
-                  onChange={(event) =>
-                    change((scene) => ({
-                      ...scene,
-                      mood: event.target.value as SceneMood,
-                    }))
-                  }
-                >
-                  {SCENE_MOODS.map((mood) => (
-                    <option key={mood}>{mood}</option>
-                  ))}
-                </select>
-              </label>
-              <div className="backgroundFilters">
-                <label className="srOnly" htmlFor="background-search">
-                  Search backgrounds
-                </label>
-                <input
-                  id="background-search"
-                  type="search"
-                  placeholder="Search backgrounds…"
-                  value={backgroundSearch}
-                  onChange={(e) => setBackgroundSearch(e.target.value)}
-                />
-                <label className="srOnly" htmlFor="background-category">
-                  Background category
-                </label>
-                <select
-                  id="background-category"
-                  value={backgroundCategory}
-                  onChange={(e) => setBackgroundCategory(e.target.value)}
-                >
-                  {[
-                    "All",
-                    "Skies",
-                    "Gradients",
-                    "Open landscapes",
-                    "Colors",
-                    "Full scenes",
-                  ].map((category) => (
-                    <option key={category}>{category}</option>
-                  ))}
-                </select>
-              </div>
-              {!filteredBackgrounds.length && (
-                <p className="backgroundIntro">
-                  No backgrounds match. Try another search or category.
-                </p>
-              )}
-              <div className="visualBgGrid">
-                {filteredBackgrounds.map((bg) => (
-                  <button
-                    key={backgroundKey(bg)}
-                    title={bg.description || bg.name}
-                    aria-pressed={
-                      sceneBackgroundKey(baseBg) === sceneBackgroundKey(bg)
-                    }
-                    className={
-                      sceneBackgroundKey(baseBg) === sceneBackgroundKey(bg)
-                        ? "selected"
-                        : ""
-                    }
-                    onClick={() => chooseBackground(bg)}
-                  >
-                    <span
-                      style={{
-                        aspectRatio: "3 / 2",
-                        background: `linear-gradient(${bg.sky} 0 58%,${bg.ground} 58%)`,
-                      }}
-                    >
-                      {bg.src ? (
-                        <img src={bg.src} alt="" loading="lazy" />
-                      ) : (
-                        <i>⌁</i>
-                      )}
-                    </span>
-                    <small>{bg.name}</small>
-                  </button>
-                ))}
-              </div>
-            </>
+            <BackgroundPicker
+              state={state}
+              baseBg={baseBg}
+              change={change}
+              chooseBackground={chooseBackground}
+              filteredBackgrounds={filteredBackgrounds}
+              backgroundCategory={backgroundCategory}
+              setBackgroundCategory={setBackgroundCategory}
+              backgroundSearch={backgroundSearch}
+              setBackgroundSearch={setBackgroundSearch}
+              backgroundPhotoInput={backgroundPhotoInput}
+              uploading={uploading}
+              ready={ready}
+              selectSection={selectSection}
+            />
           ) : (
-            <>
-              <div className="panelTitle">
-                <b>
-                  {section === "decorations" ? "Village details" : "Elements"}
-                </b>
-                <small>{sectionCats.length} groups</small>
-              </div>
-              <section
-                className="matchingElements"
-                aria-label="Matching scene elements"
-              >
-                <h3>
-                  Matches your scene <small>{matching.name}</small>
-                </h3>
-                <p>Choose an object to add it to your artwork.</p>
-                <div className="miniAssetGrid">
-                  {matching.assets.map((asset) => (
-                    <button
-                      key={asset.id}
-                      disabled={!ready}
-                      aria-label={`Add matching ${pretty(asset.variant)}`}
-                      onClick={() => addAsset(asset)}
-                    >
-                      <span>
-                        <img src={asset.src} alt="" loading="lazy" />
-                        <i>+</i>
-                      </span>
-                      <small>{pretty(asset.variant)}</small>
-                    </button>
-                  ))}
-                </div>
-              </section>
-              <div className="categoryTiles">
-                {sectionCats.map((c) => (
-                  <button
-                    key={c}
-                    aria-pressed={pickerCat === c}
-                    className={pickerCat === c ? "on" : ""}
-                    onClick={() => setPickerCat(c)}
-                  >
-                    <span>{icon(c)}</span>
-                    <small>{pretty(c)}</small>
-                  </button>
-                ))}
-              </div>
-              <input
-                className="vSearch"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                aria-label="Search elements"
-                placeholder="Search elements..."
-              />
-              <div className="assetCount">{filtered.length} elements</div>
-              {!filtered.length && (
-                <p className="noSelection">
-                  No matching elements. Try another category or search.
-                </p>
-              )}
-              <div className="miniAssetGrid">
-                {filtered.map((a) => (
-                  <button key={a.id} onClick={() => addAsset(a)}>
-                    <span>
-                      <img src={a.src} alt="" loading="lazy" />
-                      <i>+</i>
-                    </span>
-                    <small>{pretty(a.variant || a.id)}</small>
-                  </button>
-                ))}
-              </div>
-            </>
+            <ElementPicker
+              section={section}
+              sectionCats={sectionCats}
+              pickerCat={pickerCat}
+              setPickerCat={setPickerCat}
+              search={search}
+              setSearch={setSearch}
+              filtered={filtered}
+              matching={matching}
+              ready={ready}
+              addAsset={addAsset}
+            />
           )}
         </aside>
 
@@ -1902,280 +1570,27 @@ export default function Generator({
                 ))}
               </select>
             </label>
-            {baseBg.photo && (
-              <div className="photoCompactControls">
-                <button
-                  type="button"
-                  className={`photoCropToggle${editingPhoto ? " isActive" : ""}`}
-                  aria-label={editingPhoto ? "Done cropping" : "Crop on photo"}
-                  title={editingPhoto ? "Done cropping" : "Crop on photo"}
-                  aria-pressed={editingPhoto}
-                  onClick={() => {
-                    setEditingPhoto(!editingPhoto);
-                    setActive(null);
-                  }}
-                >
-                  <EditorIcon name={editingPhoto ? "done" : "crop"} />
-                  <span>{editingPhoto ? "Done cropping" : "Crop photo"}</span>
-                </button>
-                <button
-                  type="button"
-                  title="Cancel photo edits and restore this photo’s original framing and colors"
-                  onClick={() => {
-                    change((scene) => ({
-                      ...scene,
-                      baseBg: {
-                        ...scene.baseBg,
-                        crop: photoCrop(),
-                        adjustments: photoAdjustments(),
-                      },
-                    }));
-                    setEditingPhoto(false);
-                    setActive(null);
-                  }}
-                >
-                  Cancel photo edits
-                </button>
-                <details className="photoControlPanel">
-                  <summary>Crop &amp; rotate options</summary>
-                  <fieldset className="photoCropControls">
-                    <legend>Photo crop</legend>
-                    <p>
-                      Zoom and move the photo inside the canvas. Your original
-                      framing stays available.
-                    </p>
-                    {(["zoom", "x", "y"] as const).map((key) => (
-                      <label key={key}>
-                        {key === "zoom"
-                          ? "Photo zoom"
-                          : key === "x"
-                            ? "Horizontal position"
-                            : "Vertical position"}
-                        <input
-                          aria-label={
-                            key === "zoom"
-                              ? "Photo zoom"
-                              : key === "x"
-                                ? "Horizontal position"
-                                : "Vertical position"
-                          }
-                          type="range"
-                          min={key === "zoom" ? 1 : 0}
-                          max={key === "zoom" ? 3 : 100}
-                          step={key === "zoom" ? 0.01 : 1}
-                          value={crop[key]}
-                          onPointerDown={beginRange}
-                          onChange={(e) =>
-                            change((scene) => ({
-                              ...scene,
-                              baseBg: {
-                                ...scene.baseBg,
-                                crop: {
-                                  ...photoCrop(scene.baseBg.crop),
-                                  [key]: Number(e.target.value),
-                                },
-                              },
-                            }))
-                          }
-                        />
-                        <output>
-                          {Math.round(
-                            key === "zoom" ? crop[key] * 100 : crop[key],
-                          )}
-                          %
-                        </output>
-                      </label>
-                    ))}
-                    <div className="photoTransformActions">
-                      <button
-                        className="editorIconButton"
-                        aria-label="Rotate left 90°"
-                        title="Rotate left 90°"
-                        onClick={() =>
-                          change((scene) => ({
-                            ...scene,
-                            baseBg: {
-                              ...scene.baseBg,
-                              crop: {
-                                ...photoCrop(scene.baseBg.crop),
-                                rotation: (crop.rotation + 270) % 360,
-                              },
-                            },
-                          }))
-                        }
-                      >
-                        <EditorIcon name="left" />
-                      </button>
-                      <button
-                        className="editorIconButton"
-                        aria-label="Rotate right 90°"
-                        title="Rotate right 90°"
-                        onClick={() =>
-                          change((scene) => ({
-                            ...scene,
-                            baseBg: {
-                              ...scene.baseBg,
-                              crop: {
-                                ...photoCrop(scene.baseBg.crop),
-                                rotation: (crop.rotation + 90) % 360,
-                              },
-                            },
-                          }))
-                        }
-                      >
-                        <EditorIcon name="right" />
-                      </button>
-                      <button
-                        className="editorIconButton"
-                        aria-label="Flip horizontally"
-                        title="Flip horizontally"
-                        aria-pressed={crop.flipX}
-                        onClick={() =>
-                          change((scene) => ({
-                            ...scene,
-                            baseBg: {
-                              ...scene.baseBg,
-                              crop: {
-                                ...photoCrop(scene.baseBg.crop),
-                                flipX: !crop.flipX,
-                              },
-                            },
-                          }))
-                        }
-                      >
-                        <EditorIcon name="flipX" />
-                      </button>
-                      <button
-                        className="editorIconButton"
-                        aria-label="Flip vertically"
-                        title="Flip vertically"
-                        aria-pressed={crop.flipY}
-                        onClick={() =>
-                          change((scene) => ({
-                            ...scene,
-                            baseBg: {
-                              ...scene.baseBg,
-                              crop: {
-                                ...photoCrop(scene.baseBg.crop),
-                                flipY: !crop.flipY,
-                              },
-                            },
-                          }))
-                        }
-                      >
-                        <EditorIcon name="flipY" />
-                      </button>
-                    </div>
-                    <button
-                      onClick={() =>
-                        change((scene) => ({
-                          ...scene,
-                          baseBg: { ...scene.baseBg, crop: photoCrop() },
-                        }))
-                      }
-                    >
-                      Reset photo crop
-                    </button>
-                  </fieldset>
-                </details>
-              </div>
-            )}
+            <PhotoCropControls
+              baseBg={baseBg}
+              crop={crop}
+              editingPhoto={editingPhoto}
+              setEditingPhoto={setEditingPhoto}
+              setActive={setActive}
+              change={change}
+              beginRange={beginRange}
+            />
           </div>
-          {photoMode && !baseBg.photo && (
-            <section className="photoStart">
-              <h2>Edit a photo</h2>
-              <p>
-                Choose a photo to start. Then crop it, adjust colors, and add
-                text or scene elements.
-              </p>
-              <button
-                className="primary"
-                disabled={!ready || uploading}
-                onClick={() => backgroundPhotoInput.current?.click()}
-              >
-                Choose a photo
-              </button>
-            </section>
-          )}
-          {photoMode && baseBg.photo && (
-            <div className="photoQuickActions">
-              <button
-                className="editorIconButton"
-                aria-label="Change photo"
-                title="Change photo"
-                disabled={uploading}
-                onClick={() => backgroundPhotoInput.current?.click()}
-              >
-                <EditorIcon name="image" />
-              </button>
-              <button
-                className="editorIconButton"
-                aria-label="Add elements"
-                title="Add elements"
-                onClick={() => selectSection("elements")}
-              >
-                <EditorIcon name="elements" />
-              </button>
-              <button
-                className="editorIconButton"
-                aria-label="Add text"
-                title="Add text"
-                onClick={() => selectSection("text")}
-              >
-                <EditorIcon name="text" />
-              </button>
-            </div>
-          )}
-          {baseBg.photo && (
-            <details className="photoControlPanel photoColorPanel">
-              <summary>Adjust colors</summary>
-              <fieldset className="photoCropControls photoAdjustments">
-                <legend>Photo adjustments</legend>
-                {(["brightness", "contrast", "saturation"] as const).map(
-                  (key) => (
-                    <label key={key}>
-                      {key[0].toUpperCase() + key.slice(1)}
-                      <input
-                        aria-label={`Photo ${key}`}
-                        type="range"
-                        min="0"
-                        max="2"
-                        step="0.01"
-                        value={adjustments[key]}
-                        onPointerDown={beginRange}
-                        onChange={(event) =>
-                          change((scene) => ({
-                            ...scene,
-                            baseBg: {
-                              ...scene.baseBg,
-                              adjustments: photoAdjustments({
-                                ...scene.baseBg.adjustments,
-                                [key]: Number(event.target.value),
-                              }),
-                            },
-                          }))
-                        }
-                      />
-                      <output>{Math.round(adjustments[key] * 100)}%</output>
-                    </label>
-                  ),
-                )}
-                <button
-                  onClick={() =>
-                    change((scene) => ({
-                      ...scene,
-                      baseBg: {
-                        ...scene.baseBg,
-                        adjustments: photoAdjustments(),
-                      },
-                    }))
-                  }
-                >
-                  Reset photo adjustments
-                </button>
-              </fieldset>
-            </details>
-          )}
+          <PhotoModePanel
+            photoMode={photoMode}
+            baseBg={baseBg}
+            adjustments={adjustments}
+            change={change}
+            beginRange={beginRange}
+            backgroundPhotoInput={backgroundPhotoInput}
+            uploading={uploading}
+            ready={ready}
+            selectSection={selectSection}
+          />
           <CanvasViewport
             compact={photoMode}
             aspectRatio={WIDTH / HEIGHT}
@@ -2488,194 +1903,27 @@ export default function Generator({
                   )}
                 </svg>
               )}
-              {baseBg.photo && editingPhoto && (
-                <div
-                  className="photoCanvasCrop"
-                  aria-label="Crop photo directly"
-                >
-                  <div className="photoCropGrid" />
-                  {[
-                    "top-left",
-                    "top",
-                    "top-right",
-                    "right",
-                    "bottom-right",
-                    "bottom",
-                    "bottom-left",
-                    "left",
-                  ].map((position) => (
-                    <button
-                      key={position}
-                      type="button"
-                      className={`photoCropHandle ${position}`}
-                      aria-label={`Adjust crop from ${position.replace("-", " ")}`}
-                      title="Drag to adjust crop"
-                      onPointerDown={cropHandleDown}
-                      onPointerMove={cropHandleMove}
-                      onPointerUp={cropHandleFinish}
-                      onPointerCancel={cropHandleFinish}
-                    >
-                      <EditorIcon name="crop" />
-                    </button>
-                  ))}
-                  <div
-                    className="photoCanvasToolbar"
-                    onPointerDown={(e) => e.stopPropagation()}
-                  >
-                    <span>
-                      Drag the photo to move it, or drag a corner/edge handle
-                      to crop
-                    </span>
-                    <button
-                      aria-label="Zoom photo out"
-                      onClick={() =>
-                        change((scene) => ({
-                          ...scene,
-                          baseBg: {
-                            ...scene.baseBg,
-                            crop: {
-                              ...crop,
-                              zoom: clamp(crop.zoom - 0.1, 1, 3),
-                            },
-                          },
-                        }))
-                      }
-                    >
-                      −
-                    </button>
-                    <button
-                      aria-label="Zoom photo in"
-                      onClick={() =>
-                        change((scene) => ({
-                          ...scene,
-                          baseBg: {
-                            ...scene.baseBg,
-                            crop: {
-                              ...crop,
-                              zoom: clamp(crop.zoom + 0.1, 1, 3),
-                            },
-                          },
-                        }))
-                      }
-                    >
-                      +
-                    </button>
-                    <button
-                      aria-label="Rotate photo right"
-                      onClick={() =>
-                        change((scene) => ({
-                          ...scene,
-                          baseBg: {
-                            ...scene.baseBg,
-                            crop: {
-                              ...crop,
-                              rotation: (crop.rotation + 90) % 360,
-                            },
-                          },
-                        }))
-                      }
-                    >
-                      ↻
-                    </button>
-                    <button onClick={() => setEditingPhoto(false)}>Done</button>
-                  </div>
-                </div>
-              )}
-              {!photoMode && !welcomeDismissed && (
-                <section
-                  className="firstCreationGuide"
-                  aria-label="Your first creation"
-                >
-                  <button
-                    className="guideClose"
-                    aria-label="Close getting started guide"
-                    onClick={finishWelcome}
-                  >
-                    ×
-                  </button>
-                  <small>STEP {welcomeStep} OF 3</small>
-                  {welcomeStep === 1 ? (
-                    <>
-                      <h2>Choose a scene to begin</h2>
-                      <p>
-                        Start with a ready-made landscape. Its trees and houses
-                        will be editable.
-                      </p>
-                      <div className="guideSceneChoices">
-                        {onboardingScenes.map((background) => (
-                          <button
-                            key={background.src}
-                            onClick={() => chooseBackground(background)}
-                          >
-                            <img
-                              src={
-                                backgrounds.find(
-                                  (entry) =>
-                                    editableBackground(entry)?.src ===
-                                    background.src,
-                                )?.src
-                              }
-                              alt=""
-                            />
-                            <span>{background.name}</span>
-                          </button>
-                        ))}
-                      </div>
-                      <button
-                        className="guideTextButton"
-                        onClick={() => selectSection("backgrounds")}
-                      >
-                        Browse all backgrounds
-                      </button>
-                    </>
-                  ) : welcomeStep === 2 ? (
-                    <>
-                      <h2>Make it yours</h2>
-                      <p>
-                        Add a tree, flower, or animal. Matching suggestions
-                        appear at the top of Elements.
-                      </p>
-                      <button
-                        className="guidePrimary"
-                        onClick={() => selectSection("elements")}
-                      >
-                        Choose an object
-                      </button>
-                      <button
-                        className="guideTextButton"
-                        onClick={() => selectSection("draw")}
-                      >
-                        Or draw something
-                      </button>
-                    </>
-                  ) : (
-                    <>
-                      <h2>Your scene is taking shape</h2>
-                      <p>
-                        Keep arranging, or save your work and download the
-                        finished picture.
-                      </p>
-                      <div className="guideFinishActions">
-                        <button
-                          className="guidePrimary"
-                          onClick={() => void saveToCreations()}
-                        >
-                          Save creation
-                        </button>
-                        <button onClick={() => setDownloadDialogOpen(true)}>
-                          Download image
-                        </button>
-                      </div>
-                      <button
-                        className="guideTextButton"
-                        onClick={finishWelcome}
-                      >
-                        Keep creating
-                      </button>
-                    </>
-                  )}
-                </section>
-              )}
+              <PhotoCropOverlay
+                baseBg={baseBg}
+                crop={crop}
+                editingPhoto={editingPhoto}
+                setEditingPhoto={setEditingPhoto}
+                change={change}
+                cropHandleDown={cropHandleDown}
+                cropHandleMove={cropHandleMove}
+                cropHandleFinish={cropHandleFinish}
+              />
+              <FirstCreationGuide
+                photoMode={photoMode}
+                welcomeDismissed={welcomeDismissed}
+                welcomeStep={welcomeStep}
+                onboardingScenes={onboardingScenes}
+                chooseBackground={chooseBackground}
+                finishWelcome={finishWelcome}
+                saveToCreations={saveToCreations}
+                setDownloadDialogOpen={setDownloadDialogOpen}
+                selectSection={selectSection}
+              />
 
               {[...items]
                 .filter((item) => !item.hidden)
@@ -2689,6 +1937,9 @@ export default function Generator({
                         "assetBox " +
                         (selected ? "selected " : "") +
                         (it.locked ? "locked" : "")
+                      }
+                      data-background-layer={
+                        it.backgroundScene ? "" : undefined
                       }
                       tabIndex={0}
                       aria-label={
@@ -2976,722 +2227,29 @@ export default function Generator({
           </div>
         </section>
 
-        <aside className={`vRight mobilePanel-${mobilePanel}`}>
-          <section className="layersPanel" aria-label="Layers">
-            <div className="layersHeading">
-              <h3>Layers</h3>
-              <span>{items.length}</span>
-            </div>
-            <p className="layersHint">
-              Front layers appear first. Drag to reorder, or use the arrows.
-            </p>
-            {!items.length && (
-              <p className="layersHint">
-                Add an object, shape, or text to start.
-              </p>
-            )}
-            {current?.groupId && (
-              <button
-                className="creationSecondary"
-                onClick={() =>
-                  change((scene) => groupSelection(scene, [current.uid]))
-                }
-              >
-                Ungroup objects
-              </button>
-            )}
-            {selectedIds.length > 0 && (
-              <div className="selectionTools">
-                <p>
-                  {
-                    items.filter((item) => selectedIds.includes(item.uid))
-                      .length
-                  }{" "}
-                  selected · Drag a selected object to move them together.
-                </p>
-                <button
-                  disabled={selectedIds.length < 2}
-                  onClick={() =>
-                    change((scene) =>
-                      groupSelection(scene, selectedIds, crypto.randomUUID()),
-                    )
-                  }
-                >
-                  Group selected
-                </button>
-                <button
-                  onClick={() =>
-                    change((scene) => groupSelection(scene, selectedIds))
-                  }
-                >
-                  Ungroup selected
-                </button>
-                <button onClick={() => setSelectedIds([])}>
-                  Clear selection
-                </button>
-                <button
-                  onClick={() =>
-                    change((scene) =>
-                      duplicateSelection(scene, selectedIds, () =>
-                        crypto.randomUUID(),
-                      ),
-                    )
-                  }
-                >
-                  Duplicate selected
-                </button>
-                <button
-                  onClick={() =>
-                    change((scene) => ({
-                      ...scene,
-                      items: scene.items.filter(
-                        (item) =>
-                          !selectedIds.includes(item.uid) || item.locked,
-                      ),
-                    }))
-                  }
-                >
-                  Delete selected
-                </button>
-                {["Front", "Back"].map((direction) => (
-                  <button
-                    key={direction}
-                    onClick={() =>
-                      change((scene) => {
-                        const sorted = [...scene.items].sort(
-                          (a, b) => a.z - b.z,
-                        );
-                        const chosen = sorted.filter(
-                          (item) =>
-                            selectedIds.includes(item.uid) && !item.locked,
-                        );
-                        const rest = sorted.filter(
-                          (item) => !chosen.includes(item),
-                        );
-                        return {
-                          ...scene,
-                          items: (direction === "Front"
-                            ? [...rest, ...chosen]
-                            : [...chosen, ...rest]
-                          ).map((item, index) => ({ ...item, z: index + 1 })),
-                        };
-                      })
-                    }
-                  >
-                    Send selected to {direction.toLowerCase()}
-                  </button>
-                ))}
-              </div>
-            )}
-            <ol className="layerList">
-              {[...items]
-                .sort((a, b) => b.z - a.z)
-                .map((item, index) => {
-                  const name = pretty(item.asset.variant || item.asset.id);
-                  return (
-                    <li
-                      key={item.uid}
-                      className={`layerRow ${active === item.uid ? "active" : ""} ${item.hidden ? "isHidden" : ""}`}
-                      draggable={!item.locked}
-                      onDragStart={(event) => {
-                        draggedLayer.current = item.uid;
-                        event.dataTransfer.effectAllowed = "move";
-                        event.dataTransfer.setData("text/plain", item.uid);
-                      }}
-                      onDragEnd={() => {
-                        draggedLayer.current = null;
-                      }}
-                      onDragOver={(event) => {
-                        if (draggedLayer.current) {
-                          event.preventDefault();
-                          event.dataTransfer.dropEffect = "move";
-                        }
-                      }}
-                      onDrop={(event) => {
-                        event.preventDefault();
-                        const uid = draggedLayer.current;
-                        draggedLayer.current = null;
-                        if (uid)
-                          change((scene) => moveLayer(scene, uid, item.uid));
-                      }}
-                    >
-                      <input
-                        type="checkbox"
-                        aria-label={`Include ${name} in selection`}
-                        checked={selectedIds.includes(item.uid)}
-                        onChange={(event) =>
-                          setSelectedIds((ids) =>
-                            event.target.checked
-                              ? [...ids, item.uid]
-                              : ids.filter((id) => id !== item.uid),
-                          )
-                        }
-                      />
-                      <button
-                        className="layerSelect"
-                        aria-label={`Select ${name} layer`}
-                        aria-pressed={active === item.uid}
-                        onClick={() => setActive(item.uid)}
-                      >
-                        <img src={item.asset.src} alt="" draggable={false} />
-                        <span>
-                          {name}
-                          {item.groupId ? " · Group" : ""}
-                        </span>
-                      </button>
-                      <div className="layerActions">
-                        <button
-                          aria-label={`${item.hidden ? "Show" : "Hide"} ${name} layer`}
-                          title={item.hidden ? "Show layer" : "Hide layer"}
-                          disabled={item.locked}
-                          onClick={() =>
-                            update(item.uid, { hidden: !item.hidden })
-                          }
-                        >
-                          {item.hidden ? "Show" : "Hide"}
-                        </button>
-                        <button
-                          aria-label={`${item.locked ? "Unlock" : "Lock"} ${name} layer`}
-                          onClick={() =>
-                            update(item.uid, { locked: !item.locked })
-                          }
-                        >
-                          {item.locked ? "Unlock" : "Lock"}
-                        </button>
-                        <button
-                          aria-label={`Move ${name} layer forward`}
-                          disabled={item.locked || index === 0}
-                          onClick={() => layer(item, "up")}
-                        >
-                          ↑
-                        </button>
-                        <button
-                          aria-label={`Move ${name} layer backward`}
-                          disabled={item.locked || index === items.length - 1}
-                          onClick={() => layer(item, "down")}
-                        >
-                          ↓
-                        </button>
-                      </div>
-                    </li>
-                  );
-                })}
-            </ol>
-          </section>
-          <h3>Element Properties</h3>
-          {!current ? (
-            <div className="noSelection">
-              Select an element on the scene to edit it.
-            </div>
-          ) : (
-            <>
-              <div className="selectedCard">
-                <img src={current.asset.src} alt="" />
-                <div>
-                  <b>{pretty(current.asset.variant || current.asset.id)}</b>
-                  <small>{pretty(catOf(current.asset))}</small>
-                </div>
-                <button
-                  disabled={current.locked}
-                  aria-label="Delete selected element"
-                  onClick={() => remove(current.uid)}
-                >
-                  ♙
-                </button>
-              </div>
-              <button
-                className="propertyLock"
-                onClick={() => duplicate(current)}
-              >
-                Duplicate element
-              </button>
-              <button
-                className="propertyLock"
-                onClick={() => update(current.uid, { locked: !current.locked })}
-              >
-                {current.locked ? "Unlock element" : "Lock element"}
-              </button>
-              {current.locked && (
-                <p className="lockHint">
-                  Unlock this element to edit or delete it.
-                </p>
-              )}
-              <fieldset className="propertyFields" disabled={current.locked}>
-                <legend className="srOnly">Element adjustments</legend>
-                {current.asset.shape && (
-                  <div className="textControls">
-                    <div className="shapeDimensions">
-                      {(["width", "height"] as const).map((axis) => (
-                        <label key={axis}>
-                          {axis === "width" ? "Width" : "Height"} (px)
-                          <input
-                            key={`${current.uid}-${itemDimensions(current)[axis]}`}
-                            aria-label={`Shape ${axis}`}
-                            type="number"
-                            min={Math.ceil(32 * current.scale)}
-                            max={Math.floor(1200 * current.scale)}
-                            step="1"
-                            defaultValue={Math.round(
-                              itemDimensions(current)[axis],
-                            )}
-                            onKeyDown={(event) => {
-                              if (event.key === "Enter")
-                                event.currentTarget.blur();
-                            }}
-                            onBlur={(event) => {
-                              const value = Number(event.target.value);
-                              if (
-                                !event.target.value.trim() ||
-                                !Number.isFinite(value)
-                              ) {
-                                event.target.value = String(
-                                  Math.round(itemDimensions(current)[axis]),
-                                );
-                                return;
-                              }
-                              const dimension = clamp(
-                                value / current.scale,
-                                32,
-                                1200,
-                              );
-                              event.target.value = String(
-                                Math.round(dimension * current.scale),
-                              );
-                              update(current.uid, {
-                                asset: shapeAsset({
-                                  ...current.asset.shape!,
-                                  [axis]: dimension,
-                                }),
-                              });
-                            }}
-                          />
-                        </label>
-                      ))}
-                    </div>
-                    {current.asset.shape.kind !== "Line" && (
-                      <>
-                        <label>
-                          Fill color
-                          <input
-                            aria-label="Shape fill"
-                            type="color"
-                            value={
-                              current.asset.shape.fill === "transparent"
-                                ? "#438568"
-                                : current.asset.shape.fill
-                            }
-                            onChange={(e) =>
-                              update(current.uid, {
-                                asset: shapeAsset({
-                                  ...current.asset.shape!,
-                                  fill: e.target.value,
-                                }),
-                              })
-                            }
-                          />
-                        </label>
-                        <label className="shapeNoFill">
-                          <input
-                            type="checkbox"
-                            checked={current.asset.shape.fill === "transparent"}
-                            onChange={(e) =>
-                              update(current.uid, {
-                                asset: shapeAsset({
-                                  ...current.asset.shape!,
-                                  fill: e.target.checked
-                                    ? "transparent"
-                                    : "#438568",
-                                  strokeWidth: e.target.checked
-                                    ? Math.max(
-                                        2,
-                                        current.asset.shape!.strokeWidth,
-                                      )
-                                    : current.asset.shape!.strokeWidth,
-                                }),
-                              })
-                            }
-                          />{" "}
-                          No fill
-                        </label>
-                      </>
-                    )}
-                    <label>
-                      Outline color
-                      <input
-                        aria-label="Shape outline"
-                        type="color"
-                        value={current.asset.shape.stroke}
-                        onChange={(e) =>
-                          update(current.uid, {
-                            asset: shapeAsset({
-                              ...current.asset.shape!,
-                              stroke: e.target.value,
-                              strokeWidth: Math.max(
-                                1,
-                                current.asset.shape!.strokeWidth,
-                              ),
-                            }),
-                          })
-                        }
-                      />
-                    </label>
-                    <Prop
-                      label="Outline width"
-                      value={`${current.asset.shape.strokeWidth} px`}
-                    >
-                      <input
-                        aria-label="Outline width"
-                        type="range"
-                        min={current.asset.shape.kind === "Line" ? 1 : 0}
-                        max="20"
-                        step="1"
-                        value={current.asset.shape.strokeWidth}
-                        onPointerDown={beginRange}
-                        onChange={(e) =>
-                          update(current.uid, {
-                            asset: shapeAsset({
-                              ...current.asset.shape!,
-                              strokeWidth: +e.target.value,
-                            }),
-                          })
-                        }
-                      />
-                    </Prop>
-                  </div>
-                )}
-                {current.asset.text && (
-                  <div className="textControls">
-                    <label>
-                      Font
-                      <select
-                        aria-label="Text font"
-                        value={current.asset.text.font ?? "sans"}
-                        onChange={(e) =>
-                          update(current.uid, {
-                            asset: textAsset({
-                              ...current.asset.text!,
-                              font: e.target.value as TextFont,
-                            }),
-                          })
-                        }
-                      >
-                        {Object.entries(TEXT_FONTS).map(([key, font]) => (
-                          <option
-                            key={key}
-                            value={key}
-                            style={{ fontFamily: font.family }}
-                          >
-                            {font.label}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-
-                    <label>
-                      Text
-                      <textarea
-                        aria-label="Text content"
-                        maxLength={240}
-                        rows={4}
-                        value={current.asset.text.content}
-                        onChange={(e) =>
-                          update(current.uid, {
-                            asset: textAsset({
-                              ...current.asset.text!,
-                              content: e.target.value,
-                            }),
-                          })
-                        }
-                      />
-                    </label>
-                    <small>
-                      Up to 8 lines; long lines wrap at 20 characters.
-                    </small>
-                    <label>
-                      Text color
-                      <input
-                        aria-label="Text color"
-                        type="color"
-                        value={current.asset.text.color}
-                        onChange={(e) =>
-                          update(current.uid, {
-                            asset: textAsset({
-                              ...current.asset.text!,
-                              color: e.target.value,
-                            }),
-                          })
-                        }
-                      />
-                    </label>
-                    <label>
-                      <input
-                        type="checkbox"
-                        checked={current.asset.text.bold}
-                        onChange={(e) =>
-                          update(current.uid, {
-                            asset: textAsset({
-                              ...current.asset.text!,
-                              bold: e.target.checked,
-                            }),
-                          })
-                        }
-                      />{" "}
-                      Bold text
-                    </label>
-                  </div>
-                )}
-                <Prop
-                  label="Size"
-                  value={`${Math.round(current.scale * 100)}%`}
-                >
-                  <input
-                    type="range"
-                    onPointerDown={beginRange}
-                    aria-label="Size"
-                    min="15"
-                    max="400"
-                    step="1"
-                    value={Math.round(current.scale * 100)}
-                    onChange={(e) =>
-                      update(current.uid, { scale: +e.target.value / 100 })
-                    }
-                  />
-                  <div className="numberRow">
-                    <label className="numberFieldWrap">
-                      <span>Size</span>
-                      <input
-                        type="number"
-                        min="15"
-                        max="400"
-                        step="1"
-                        value={sizeInput}
-                        onChange={(e) => setSizeInput(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter") {
-                            setNumericValue(
-                              current.uid,
-                              "scale",
-                              Number(e.currentTarget.value) / 100,
-                              0.15,
-                              4,
-                            );
-                          }
-                        }}
-                        onBlur={(e) => {
-                          const v = e.currentTarget.value.trim();
-                          if (v === "") {
-                            // restore previous value
-                            setSizeInput(
-                              String(Math.round(current.scale * 100)),
-                            );
-                            return;
-                          }
-                          setNumericValue(
-                            current.uid,
-                            "scale",
-                            Number(v) / 100,
-                            0.15,
-                            4,
-                          );
-                        }}
-                      />
-                    </label>
-                    <span className="numberSuffix">%</span>
-                  </div>
-                  <div className="quick">
-                    {[50, 75, 100, 125, 150, 200].map((n) => (
-                      <button
-                        key={n}
-                        onClick={() => update(current.uid, { scale: n / 100 })}
-                      >
-                        {n}%
-                      </button>
-                    ))}
-                  </div>
-                </Prop>
-                <Prop label="Rotation" value={`${current.rotation}°`}>
-                  <input
-                    type="range"
-                    onPointerDown={beginRange}
-                    aria-label="Rotation"
-                    min="-180"
-                    max="180"
-                    step="1"
-                    value={current.rotation}
-                    onChange={(e) =>
-                      update(current.uid, { rotation: +e.target.value })
-                    }
-                  />
-                  <div className="numberRow">
-                    <label className="numberFieldWrap">
-                      <span>Rotation</span>
-                      <input
-                        type="number"
-                        min="-180"
-                        max="180"
-                        step="1"
-                        value={rotationInput}
-                        onChange={(e) => setRotationInput(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter") {
-                            setNumericValue(
-                              current.uid,
-                              "rotation",
-                              Number(e.currentTarget.value),
-                              -180,
-                              180,
-                            );
-                          }
-                        }}
-                        onBlur={(e) => {
-                          const v = e.currentTarget.value.trim();
-                          if (v === "") {
-                            setRotationInput(
-                              String(Math.round(current.rotation)),
-                            );
-                            return;
-                          }
-                          setNumericValue(
-                            current.uid,
-                            "rotation",
-                            Number(v),
-                            -180,
-                            180,
-                          );
-                        }}
-                      />
-                    </label>
-                    <span className="numberSuffix">°</span>
-                  </div>
-                </Prop>
-                <Prop label="Flip">
-                  <div className="twoBtns">
-                    <button
-                      className={current.flipX ? "on" : ""}
-                      onClick={() =>
-                        update(current.uid, { flipX: !current.flipX })
-                      }
-                    >
-                      ↔ Horizontal
-                    </button>
-                    <button
-                      className={current.flipY ? "on" : ""}
-                      onClick={() =>
-                        update(current.uid, { flipY: !current.flipY })
-                      }
-                    >
-                      ↕ Vertical
-                    </button>
-                  </div>
-                </Prop>
-                <Prop label="Layer">
-                  <div className="layerGrid">
-                    <button onClick={() => layer(current, "up")}>
-                      ▱ Bring Forward
-                    </button>
-                    <button onClick={() => layer(current, "down")}>
-                      ▱ Send Backward
-                    </button>
-                    <button onClick={() => layer(current, "front")}>
-                      ▣ Bring to Front
-                    </button>
-                    <button onClick={() => layer(current, "back")}>
-                      ▣ Send to Back
-                    </button>
-                  </div>
-                </Prop>
-                <Prop
-                  label="Opacity"
-                  value={`${Math.round(current.opacity * 100)}%`}
-                >
-                  <input
-                    type="range"
-                    onPointerDown={beginRange}
-                    aria-label="Opacity"
-                    min="10"
-                    max="100"
-                    value={Math.round(current.opacity * 100)}
-                    onChange={(e) =>
-                      update(current.uid, { opacity: +e.target.value / 100 })
-                    }
-                  />
-                  <div className="numberRow">
-                    <label className="numberFieldWrap">
-                      <span>Opacity</span>
-                      <input
-                        type="number"
-                        min="10"
-                        max="100"
-                        step="1"
-                        value={opacityInput}
-                        onChange={(e) => setOpacityInput(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter") {
-                            setNumericValue(
-                              current.uid,
-                              "opacity",
-                              Number(e.currentTarget.value) / 100,
-                              0.1,
-                              1,
-                            );
-                          }
-                        }}
-                        onBlur={(e) => {
-                          const v = e.currentTarget.value.trim();
-                          if (v === "") {
-                            setOpacityInput(
-                              String(Math.round(current.opacity * 100)),
-                            );
-                            return;
-                          }
-                          setNumericValue(
-                            current.uid,
-                            "opacity",
-                            Number(v) / 100,
-                            0.1,
-                            1,
-                          );
-                        }}
-                      />
-                    </label>
-                    <span className="numberSuffix">%</span>
-                  </div>
-                </Prop>
-                <Prop label="Color" value={`${current.hue || 0}°`}>
-                  <input
-                    type="range"
-                    onPointerDown={beginRange}
-                    aria-label="Color"
-                    min="0"
-                    max="360"
-                    step="1"
-                    value={current.hue || 0}
-                    onChange={(e) =>
-                      update(current.uid, { hue: +e.target.value })
-                    }
-                  />
-                  <div className="quick">
-                    <button onClick={() => update(current.uid, { hue: 0 })}>
-                      Original
-                    </button>
-                    <button onClick={() => update(current.uid, { hue: 45 })}>
-                      Warm
-                    </button>
-                    <button onClick={() => update(current.uid, { hue: 120 })}>
-                      Green
-                    </button>
-                    <button onClick={() => update(current.uid, { hue: 200 })}>
-                      Blue
-                    </button>
-                    <button onClick={() => update(current.uid, { hue: 300 })}>
-                      Pink
-                    </button>
-                  </div>
-                </Prop>
-              </fieldset>
-            </>
-          )}
-        </aside>
+        <PropertiesPanel
+          active={active}
+          setActive={setActive}
+          beginRange={beginRange}
+          change={change}
+          current={current}
+          draggedLayer={draggedLayer}
+          duplicate={duplicate}
+          layer={layer}
+          mobilePanel={mobilePanel}
+          opacityInput={opacityInput}
+          setOpacityInput={setOpacityInput}
+          remove={remove}
+          rotationInput={rotationInput}
+          setRotationInput={setRotationInput}
+          selectedIds={selectedIds}
+          setSelectedIds={setSelectedIds}
+          setNumericValue={setNumericValue}
+          sizeInput={sizeInput}
+          setSizeInput={setSizeInput}
+          update={update}
+          items={items}
+        />
       </div>
       {/* download popup menu is rendered adjacent to header button */}
       <footer className="vFoot">
@@ -3700,25 +2258,5 @@ export default function Generator({
         <span>Ctrl/⌘ Z: undo · S: save · Arrow keys: move</span>
       </footer>
     </main>
-  );
-}
-
-function Prop({
-  label,
-  value,
-  children,
-}: {
-  label: string;
-  value?: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className="prop">
-      <div className="propHead">
-        <b>{label}</b>
-        <span>{value}</span>
-      </div>
-      {children}
-    </div>
   );
 }

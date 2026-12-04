@@ -1,4 +1,4 @@
-import { structuredData } from "@/lib/structured-data";
+import { imageLicenseFields, structuredData } from "@/lib/structured-data";
 import Link from "next/link";
 import ReportImage from "@/components/ReportImage";
 import { notFound, permanentRedirect } from "next/navigation";
@@ -9,8 +9,7 @@ import type { Metadata } from "next";
 export const dynamic = "force-dynamic";
 
 const SITE_URL =
-  process.env.SITE_URL?.replace(/\/$/, "") ||
-  "https://freelementimages.site";
+  process.env.SITE_URL?.replace(/\/$/, "") || "https://freelementimages.site";
 
 export async function generateMetadata({
   params,
@@ -34,11 +33,9 @@ export async function generateMetadata({
 
   const publicSlug = encodeURIComponent(image.public_slug);
 
-  const pageUrl =
-    `${SITE_URL}/images/${publicSlug}`;
+  const pageUrl = `${SITE_URL}/images/${publicSlug}`;
 
-  const imageUrl =
-    `${SITE_URL}/api/images/${publicSlug}/image`;
+  const imageUrl = `${SITE_URL}/api/images/${publicSlug}/image`;
 
   const description =
     image.description ||
@@ -109,17 +106,13 @@ export default async function ImagePage({
     permanentRedirect(`/images/${encodeURIComponent(image.public_slug)}`);
   }
 
-  const editable = !!(
-    await publishedScene(image.slug).catch(() => null)
-  );
+  const editable = !!(await publishedScene(image.slug).catch(() => null));
 
   const publicSlug = encodeURIComponent(image.public_slug);
 
-  const pageUrl =
-    `${SITE_URL}/images/${publicSlug}`;
+  const pageUrl = `${SITE_URL}/images/${publicSlug}`;
 
-  const imageUrl =
-    `${SITE_URL}/api/images/${publicSlug}/image`;
+  const imageUrl = `${SITE_URL}/api/images/${publicSlug}/image`;
 
   const description =
     image.description ||
@@ -141,6 +134,10 @@ export default async function ImagePage({
       width: image.image_width,
       height: image.image_height,
       encodingFormat: "image/png",
+      ...imageLicenseFields(
+        SITE_URL,
+        "© Freelement Images and the image's creator",
+      ),
     },
     isPartOf: { "@type": "WebSite", name: "Freelement Images", url: SITE_URL },
   };
@@ -158,9 +155,7 @@ export default async function ImagePage({
       <nav>
         <Link href="/gallery">← Gallery</Link>
 
-        <Link href="/create">
-          Create your own
-        </Link>
+        <Link href="/create">Create your own</Link>
       </nav>
 
       <h1>{image.title}</h1>
@@ -177,9 +172,7 @@ export default async function ImagePage({
       />
 
       {image.description && (
-        <p className="imageDescription">
-          {image.description}
-        </p>
+        <p className="imageDescription">{image.description}</p>
       )}
 
       <p>
@@ -207,15 +200,16 @@ export default async function ImagePage({
 
       <p className="usageNote">
         Shared for public display and download.{" "}
-
-        {editable &&
-          "You may also edit a copy in the editor. "}
-
-        No broader reuse license is specified.
-        Do not assume the artwork is public domain.
+        {editable && "You may also edit a copy in the editor. "}
+        No broader reuse license is specified. Do not assume the artwork is
+        public domain.
       </p>
 
-      <p><Link href="/scenes">Explore starter landscapes</Link> · <Link href="/guides/your-first-landscape">Learn to make a scene</Link> · <Link href="/image-use">Image permissions</Link></p>
+      <p>
+        <Link href="/scenes">Explore starter landscapes</Link> ·{" "}
+        <Link href="/guides/your-first-landscape">Learn to make a scene</Link> ·{" "}
+        <Link href="/image-use">Image permissions</Link>
+      </p>
       <ReportImage slug={image.slug} />
     </main>
   );

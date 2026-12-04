@@ -13,7 +13,7 @@ test("curated backgrounds switch cleanly and retired saved artwork still loads",
   page.on("pageerror", (error) => errors.push(error.message));
   await page.goto("/create");
   const choices = page.locator(".visualBgGrid button");
-  await expect(choices).toHaveCount(54);
+  await expect(choices).toHaveCount(72);
   await expect(
     choices.filter({ hasText: /^Mountains Landscape$/ }),
   ).toHaveCount(0);
@@ -72,7 +72,11 @@ async function addTree(page: Page) {
     .first()
     .click();
   await page.getByLabel("Search elements").fill("leafy tree");
-  await page.locator(".miniAssetGrid button").first().click();
+  // Skip the "Matches your scene" suggestions and pick the first search result.
+  await page
+    .locator(".miniAssetGrid:not(.matchingElements .miniAssetGrid) button")
+    .first()
+    .click();
   await expect(page.locator(".assetBox")).toHaveCount(1);
 }
 
@@ -307,6 +311,12 @@ test("PNG matches the scene composition, transforms, and SVG background", async 
   await page.getByRole("slider", { name: "Color", exact: true }).fill("90");
   await page.locator(".twoBtns button").first().click();
   await page.locator(".vBoard").click({ position: { x: 10, y: 10 } });
+  // Close the onboarding tip so it does not cover the preview screenshot.
+  const keepCreating = page.getByRole("button", {
+    name: "Keep creating",
+    exact: true,
+  });
+  if (await keepCreating.isVisible()) await keepCreating.click();
   await page
     .locator(".vBoard img")
     .evaluateAll((images) =>
@@ -343,6 +353,44 @@ test("PNG matches the scene composition, transforms, and SVG background", async 
   });
 });
 
+test("high-resolution transparent downloads keep elements and drop the background", async ({
+  page,
+}) => {
+  await page.goto("/create");
+  await addTree(page);
+  await page.locator(".vBoard").click({ position: { x: 10, y: 10 } });
+  await page.getByRole("button", { name: "⇩ Download", exact: true }).click();
+  const menu = page.getByRole("menu", { name: "Download options" });
+  await menu.getByLabel("Size", { exact: true }).selectOption("2");
+  await menu.getByLabel("Transparent background").check();
+  const downloaded = page.waitForEvent("download");
+  await menu.getByRole("button", { name: "Download", exact: true }).click();
+  const file = await downloaded;
+  expect(file.suggestedFilename()).toBe("freelement-village@2x.png");
+  const png = await readFile((await file.path())!);
+  const { width, height, hasAlpha } = await sharp(png).metadata();
+  expect([width, height, hasAlpha]).toEqual([2400, 1600, true]);
+  const alpha = await sharp(png).extractChannel("alpha").raw().toBuffer();
+  expect(alpha[0]).toBe(0);
+  expect(alpha.includes(255)).toBe(true);
+  await expect(page.getByRole("status")).toContainText(
+    "PNG downloaded (2400 × 1600, transparent)",
+  );
+
+  await page.getByRole("button", { name: "⇩ Download", exact: true }).click();
+  await menu.getByLabel("Format").selectOption("jpeg");
+  await expect(menu.getByLabel("Transparent background")).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await page
+    .getByLabel("Canvas size", { exact: true })
+    .selectOption("wallpaper");
+  await page.getByRole("button", { name: "⇩ Download", exact: true }).click();
+  // 3x would exceed the browser canvas limit for a 1080 x 1920 wallpaper.
+  await expect(
+    menu.getByLabel("Size", { exact: true }).locator('option[value="3"]'),
+  ).toBeDisabled();
+});
+
 test("mobile retains canvas proportions and supports adding, editing and undo", async ({
   page,
 }) => {
@@ -353,6 +401,10 @@ test("mobile retains canvas proportions and supports adding, editing and undo", 
   const item = await page.locator(".assetBox").boundingBox();
   expect(board!.width / board!.height).toBeCloseTo(1.5, 2);
   expect(item!.width / board!.width).toBeCloseTo((320 * 1.1) / 1200, 2);
+  // Adding an element returns to the canvas; size presets live in properties.
+  await page
+    .getByRole("button", { name: "Layers & properties", exact: true })
+    .click();
   await page.getByRole("button", { name: "200%", exact: true }).click();
   await expect(
     page.getByRole("slider", { name: "Size", exact: true }),
@@ -375,7 +427,11 @@ test("random scenes reuse the background sky and can be undone", async ({
   await page.getByRole("button", { name: "Random", exact: false }).click();
   expect(await page.locator(".assetBox").count()).toBeGreaterThan(8);
   await expect(page.locator(".sceneBackground")).toHaveCount(1);
-  await expect(page.locator('.assetBox img[src*="/sky/"]')).toHaveCount(0);
+  // Layered backgrounds (e.g. Rainy Village Street) bring their own clouds;
+  // only the elements Random adds must leave the sky to the background.
+  await expect(
+    page.locator('.assetBox:not([data-background-layer]) img[src*="/sky/"]'),
+  ).toHaveCount(0);
   await page.getByTitle("Undo", { exact: true }).click();
   await expect(page.locator(".assetBox")).toHaveCount(0);
 });

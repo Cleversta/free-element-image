@@ -1,11 +1,11 @@
-import { moodImage } from "./scene-mood";
+import { moodImage } from "./scene-mood.ts";
 import {
   sceneDimensions,
   photoPlacement,
   itemDimensions,
   photoFilter,
-} from "./scene";
-import type { Scene } from "./scene";
+} from "./scene.ts";
+import type { Scene } from "./scene.ts";
 
 async function loadImage(src: string): Promise<HTMLImageElement> {
   // Try to load with an <img> element with CORS enabled first.
@@ -76,22 +76,49 @@ function tryImgWithSrc(src: string) {
   });
 }
 
+/** Safari refuses canvases above about 16.7 million pixels. */
+export const MAX_EXPORT_PIXELS = 16_777_216;
+export const EXPORT_SCALES = [1, 2, 3] as const;
+export type ExportScale = (typeof EXPORT_SCALES)[number];
+
+/** Largest export scale whose canvas stays within every browser's limit. */
+export function maxExportScale(width: number, height: number): ExportScale {
+  return (
+    [...EXPORT_SCALES]
+      .reverse()
+      .find((scale) => width * scale * height * scale <= MAX_EXPORT_PIXELS) ?? 1
+  );
+}
+
 export async function renderScene(
   scene: Scene,
   format: "image/png" | "image/jpeg" | "image/webp" = "image/png",
   quality = 0.92,
+  {
+    scale = 1,
+    transparent = false,
+  }: {
+    /** Pixel multiplier; drawing stays in scene coordinates. */
+    scale?: number;
+    /** Leave out the background (ignored for JPEG, which has no alpha). */
+    transparent?: boolean;
+  } = {},
 ): Promise<Blob> {
   const { width: WIDTH, height: HEIGHT } = sceneDimensions(scene);
   const canvas = document.createElement("canvas");
-  canvas.width = WIDTH;
-  canvas.height = HEIGHT;
+  canvas.width = Math.round(WIDTH * scale);
+  canvas.height = Math.round(HEIGHT * scale);
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("PNG export is unavailable in this browser.");
-  ctx.fillStyle = scene.baseBg.sky;
-  ctx.fillRect(0, 0, WIDTH, HEIGHT);
-  ctx.fillStyle = scene.baseBg.ground;
-  ctx.fillRect(0, HEIGHT * 0.45, WIDTH, HEIGHT * 0.55);
-  if (scene.baseBg.src) {
+  ctx.scale(scale, scale);
+  const drawBackground = !transparent || format === "image/jpeg";
+  if (drawBackground) {
+    ctx.fillStyle = scene.baseBg.sky;
+    ctx.fillRect(0, 0, WIDTH, HEIGHT);
+    ctx.fillStyle = scene.baseBg.ground;
+    ctx.fillRect(0, HEIGHT * 0.45, WIDTH, HEIGHT * 0.55);
+  }
+  if (drawBackground && scene.baseBg.src) {
     const background = await loadImage(scene.baseBg.src);
     ctx.save();
     if (scene.baseBg.photo) ctx.filter = photoFilter(scene.baseBg.adjustments);
@@ -144,7 +171,8 @@ export async function renderScene(
     );
     ctx.restore();
   }
-  if (scene.mood && scene.mood !== "Original")
+  // A mood tints the whole canvas, which would fill a transparent export.
+  if (drawBackground && scene.mood && scene.mood !== "Original")
     ctx.drawImage(
       await loadImage(moodImage(scene.mood, WIDTH, HEIGHT)),
       0,

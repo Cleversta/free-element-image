@@ -166,6 +166,17 @@ a {
 .popupRow select option {
   font-size: 13px;
 }
+.popupCheck {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 4px 0 10px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.popupCheck small {
+  font-size: 12px;
+}
 .popupActions {
   display: flex;
   justify-content: flex-end;
@@ -1483,8 +1494,14 @@ a {
   justify-content: space-between;
   margin-bottom: 32px;
 }
-.galleryPage h1 {
+.galleryPage h1,
+.galleryPage .galleryLoadingTitle {
   font-size: clamp(28px, 4vw, 42px);
+}
+.galleryPage .galleryLoadingTitle {
+  font-weight: 700;
+  line-height: 1.2;
+  margin: 0.67em 0;
 }
 .galleryPage p {
   line-height: 1.6;
@@ -2936,6 +2953,9 @@ a {
   .vLeft { max-height: none; }
   .vLeft .bigTabs { position: sticky; top: 0; background: #fff; z-index: 10; }
   .bigTabs button, .layerActions button, .canvasZoomTools button { min-height: 44px; }
+  /* .vBoard isolates its stacking context, so lift it above later positioned
+     siblings (e.g. the element strip) or they paint over the fixed toolbar. */
+  .vBoard { z-index: 2; }
   .floatingTools { position: fixed; left: 8px; right: 8px; bottom: calc(68px + env(safe-area-inset-bottom)); transform: none; max-width: none; padding: 6px; z-index: 35000; }
   .floatingTools button { min-height: 44px; min-width: 44px; flex-shrink: 0; }
   .resizeHandle { width: 28px; height: 28px; }

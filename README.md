@@ -33,7 +33,7 @@ The editor builds without credentials. Submissions require the cloud setup and T
 
 ## Editor features
 
-- 374 catalog assets: 316 placeable objects and 58 SVG backgrounds. The picker shows 54 backgrounds, including 36 simple skies, gradients, and open landscapes; older backgrounds remain available to saved scenes.
+- 374 catalog assets: 316 placeable objects and 58 SVG backgrounds. The picker shows 72 backgrounds, including 36 simple skies, gradients, and open landscapes; older backgrounds remain available to saved scenes.
 - Scenes, Objects, Village, and More panels with searchable categories.
 - All artwork appears together in searchable category groups.
 - Random scene composition, with objects distributed across the scene.
@@ -107,19 +107,21 @@ Recheck these overrides and run the build and tests when upgrading Next.js.
 - `lib/export.ts`: PNG rendering using the same canvas coordinates as the preview.
 - `data/assets.json`: asset catalog.
 - `public/assets/`: bundled SVG artwork.
+- `public/assets/thumbs/`: small WebP previews used by the editor's pickers. After adding or changing artwork, run `node --conditions=react-server --experimental-strip-types scripts/create-thumbnails.mjs`; `npm test` fails if a picker background has no thumbnail.
 - `tests/`: regression and browser tests.
 - `V*.json`: historical version notes, not runtime configuration.
 
 
 ## Curated landscape collection
 
-Alongside 36 simple backdrops, the scene picker contains 12 original, detailed SVG landscapes, two retained classic scenes,
+Alongside 36 simple backdrops, the scene picker contains 18 original, detailed SVG landscapes, two retained classic scenes,
 and four plain color choices. Repetitive older choices are hidden from the picker, but their
 files and save compatibility are retained.
 
 New scenes include Alpine Mirror Lake, Sunlit Coastal Cove, Emerald Rice Terraces,
 Lavender Golden Hour, Silver Birch Clearing, Sandstone Arch Canyon, Northern Lights River,
-Cherry Blossom Bridge, Tuscan Vineyard, Hidden Jungle Falls, Copperwood Creek, and Wildflower Trail.
+Cherry Blossom Bridge, Tuscan Vineyard, Hidden Jungle Falls, Copperwood Creek, Wildflower Trail,
+Misty Pine Lake, Autumn River Valley, Moonlit Desert Dunes, Tropical Lagoon, Bluebell Woodland, and Cloud Top Islands.
 
 Artwork lives in `public/assets/crafted-landscapes/`, with scene metadata in
 `data/scene-backgrounds.json`. Run `python3 scripts/create-backgrounds.py` to regenerate

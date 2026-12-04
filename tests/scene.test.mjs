@@ -275,7 +275,7 @@ test("crafted backgrounds have unique identities and render as full-size SVGs", 
   const scenes = JSON.parse(
     await readFile(new URL("../data/scene-backgrounds.json", import.meta.url)),
   );
-  assert.equal(scenes.length, 12);
+  assert.equal(scenes.length, 18);
   assert.equal(new Set(scenes.map(backgroundKey)).size, scenes.length);
   for (const bg of scenes) {
     assert.ok(bg.description.length > 30);

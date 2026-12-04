@@ -210,6 +210,8 @@ export default function PublishDialog({
               <label>
                 Image title
                 <input
+                  aria-label="Image title"
+                  aria-describedby="publish-title-hint"
                   autoComplete="off"
                   minLength={3}
                   maxLength={120}
@@ -219,7 +221,7 @@ export default function PublishDialog({
                   disabled={busy}
                   onChange={(e) => setTitle(e.target.value)}
                 />
-                <span className="fieldHint">
+                <span id="publish-title-hint" className="fieldHint">
                   Use a clear, specific title. It appears on your public page
                   and in its web address.
                 </span>
@@ -242,13 +244,15 @@ export default function PublishDialog({
               <label>
                 Description (optional)
                 <textarea
+                  aria-label="Description (optional)"
+                  aria-describedby="publish-description-hint"
                   maxLength={1000}
                   placeholder="Describe what is shown, including useful details such as colors, setting, or style."
                   value={description}
                   disabled={busy}
                   onChange={(e) => setDescription(e.target.value)}
                 />
-                <span className="fieldHint">
+                <span id="publish-description-hint" className="fieldHint">
                   A short, accurate description helps visitors understand the
                   image.
                 </span>

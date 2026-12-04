@@ -65,10 +65,11 @@ export const metadata: Metadata = {
     },
   },
 
+  // Small copies of /logo.png (1.2 MB), which every page would otherwise fetch.
   icons: {
-    icon: "/logo.png",
-    shortcut: "/logo.png",
-    apple: "/logo.png",
+    icon: { url: "/logo-96.png", sizes: "96x96", type: "image/png" },
+    shortcut: "/logo-96.png",
+    apple: { url: "/apple-touch-icon.png", sizes: "180x180" },
   },
 
   openGraph: {
