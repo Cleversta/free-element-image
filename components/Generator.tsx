@@ -13,6 +13,10 @@ import { groupMembers, resizeGroup } from "@/lib/groups";
 import assets from "@/data/assets.json";
 import { matchingElements } from "@/lib/matching-elements";
 import { catOf, cats, pick, pretty } from "@/lib/editor-catalog";
+import PhotoCropControls from "./editor/PhotoCropControls";
+import PhotoModePanel from "./editor/PhotoModePanel";
+import PhotoCropOverlay from "./editor/PhotoCropOverlay";
+import FirstCreationGuide from "./editor/FirstCreationGuide";
 import PropertiesPanel from "./editor/PropertiesPanel";
 import BackgroundPicker from "./editor/BackgroundPicker";
 import DrawTools from "./editor/DrawTools";
@@ -1517,280 +1521,27 @@ export default function Generator({
                 ))}
               </select>
             </label>
-            {baseBg.photo && (
-              <div className="photoCompactControls">
-                <button
-                  type="button"
-                  className={`photoCropToggle${editingPhoto ? " isActive" : ""}`}
-                  aria-label={editingPhoto ? "Done cropping" : "Crop on photo"}
-                  title={editingPhoto ? "Done cropping" : "Crop on photo"}
-                  aria-pressed={editingPhoto}
-                  onClick={() => {
-                    setEditingPhoto(!editingPhoto);
-                    setActive(null);
-                  }}
-                >
-                  <EditorIcon name={editingPhoto ? "done" : "crop"} />
-                  <span>{editingPhoto ? "Done cropping" : "Crop photo"}</span>
-                </button>
-                <button
-                  type="button"
-                  title="Cancel photo edits and restore this photo’s original framing and colors"
-                  onClick={() => {
-                    change((scene) => ({
-                      ...scene,
-                      baseBg: {
-                        ...scene.baseBg,
-                        crop: photoCrop(),
-                        adjustments: photoAdjustments(),
-                      },
-                    }));
-                    setEditingPhoto(false);
-                    setActive(null);
-                  }}
-                >
-                  Cancel photo edits
-                </button>
-                <details className="photoControlPanel">
-                  <summary>Crop &amp; rotate options</summary>
-                  <fieldset className="photoCropControls">
-                    <legend>Photo crop</legend>
-                    <p>
-                      Zoom and move the photo inside the canvas. Your original
-                      framing stays available.
-                    </p>
-                    {(["zoom", "x", "y"] as const).map((key) => (
-                      <label key={key}>
-                        {key === "zoom"
-                          ? "Photo zoom"
-                          : key === "x"
-                            ? "Horizontal position"
-                            : "Vertical position"}
-                        <input
-                          aria-label={
-                            key === "zoom"
-                              ? "Photo zoom"
-                              : key === "x"
-                                ? "Horizontal position"
-                                : "Vertical position"
-                          }
-                          type="range"
-                          min={key === "zoom" ? 1 : 0}
-                          max={key === "zoom" ? 3 : 100}
-                          step={key === "zoom" ? 0.01 : 1}
-                          value={crop[key]}
-                          onPointerDown={beginRange}
-                          onChange={(e) =>
-                            change((scene) => ({
-                              ...scene,
-                              baseBg: {
-                                ...scene.baseBg,
-                                crop: {
-                                  ...photoCrop(scene.baseBg.crop),
-                                  [key]: Number(e.target.value),
-                                },
-                              },
-                            }))
-                          }
-                        />
-                        <output>
-                          {Math.round(
-                            key === "zoom" ? crop[key] * 100 : crop[key],
-                          )}
-                          %
-                        </output>
-                      </label>
-                    ))}
-                    <div className="photoTransformActions">
-                      <button
-                        className="editorIconButton"
-                        aria-label="Rotate left 90°"
-                        title="Rotate left 90°"
-                        onClick={() =>
-                          change((scene) => ({
-                            ...scene,
-                            baseBg: {
-                              ...scene.baseBg,
-                              crop: {
-                                ...photoCrop(scene.baseBg.crop),
-                                rotation: (crop.rotation + 270) % 360,
-                              },
-                            },
-                          }))
-                        }
-                      >
-                        <EditorIcon name="left" />
-                      </button>
-                      <button
-                        className="editorIconButton"
-                        aria-label="Rotate right 90°"
-                        title="Rotate right 90°"
-                        onClick={() =>
-                          change((scene) => ({
-                            ...scene,
-                            baseBg: {
-                              ...scene.baseBg,
-                              crop: {
-                                ...photoCrop(scene.baseBg.crop),
-                                rotation: (crop.rotation + 90) % 360,
-                              },
-                            },
-                          }))
-                        }
-                      >
-                        <EditorIcon name="right" />
-                      </button>
-                      <button
-                        className="editorIconButton"
-                        aria-label="Flip horizontally"
-                        title="Flip horizontally"
-                        aria-pressed={crop.flipX}
-                        onClick={() =>
-                          change((scene) => ({
-                            ...scene,
-                            baseBg: {
-                              ...scene.baseBg,
-                              crop: {
-                                ...photoCrop(scene.baseBg.crop),
-                                flipX: !crop.flipX,
-                              },
-                            },
-                          }))
-                        }
-                      >
-                        <EditorIcon name="flipX" />
-                      </button>
-                      <button
-                        className="editorIconButton"
-                        aria-label="Flip vertically"
-                        title="Flip vertically"
-                        aria-pressed={crop.flipY}
-                        onClick={() =>
-                          change((scene) => ({
-                            ...scene,
-                            baseBg: {
-                              ...scene.baseBg,
-                              crop: {
-                                ...photoCrop(scene.baseBg.crop),
-                                flipY: !crop.flipY,
-                              },
-                            },
-                          }))
-                        }
-                      >
-                        <EditorIcon name="flipY" />
-                      </button>
-                    </div>
-                    <button
-                      onClick={() =>
-                        change((scene) => ({
-                          ...scene,
-                          baseBg: { ...scene.baseBg, crop: photoCrop() },
-                        }))
-                      }
-                    >
-                      Reset photo crop
-                    </button>
-                  </fieldset>
-                </details>
-              </div>
-            )}
+            <PhotoCropControls
+              baseBg={baseBg}
+              crop={crop}
+              editingPhoto={editingPhoto}
+              setEditingPhoto={setEditingPhoto}
+              setActive={setActive}
+              change={change}
+              beginRange={beginRange}
+            />
           </div>
-          {photoMode && !baseBg.photo && (
-            <section className="photoStart">
-              <h2>Edit a photo</h2>
-              <p>
-                Choose a photo to start. Then crop it, adjust colors, and add
-                text or scene elements.
-              </p>
-              <button
-                className="primary"
-                disabled={!ready || uploading}
-                onClick={() => backgroundPhotoInput.current?.click()}
-              >
-                Choose a photo
-              </button>
-            </section>
-          )}
-          {photoMode && baseBg.photo && (
-            <div className="photoQuickActions">
-              <button
-                className="editorIconButton"
-                aria-label="Change photo"
-                title="Change photo"
-                disabled={uploading}
-                onClick={() => backgroundPhotoInput.current?.click()}
-              >
-                <EditorIcon name="image" />
-              </button>
-              <button
-                className="editorIconButton"
-                aria-label="Add elements"
-                title="Add elements"
-                onClick={() => selectSection("elements")}
-              >
-                <EditorIcon name="elements" />
-              </button>
-              <button
-                className="editorIconButton"
-                aria-label="Add text"
-                title="Add text"
-                onClick={() => selectSection("text")}
-              >
-                <EditorIcon name="text" />
-              </button>
-            </div>
-          )}
-          {baseBg.photo && (
-            <details className="photoControlPanel photoColorPanel">
-              <summary>Adjust colors</summary>
-              <fieldset className="photoCropControls photoAdjustments">
-                <legend>Photo adjustments</legend>
-                {(["brightness", "contrast", "saturation"] as const).map(
-                  (key) => (
-                    <label key={key}>
-                      {key[0].toUpperCase() + key.slice(1)}
-                      <input
-                        aria-label={`Photo ${key}`}
-                        type="range"
-                        min="0"
-                        max="2"
-                        step="0.01"
-                        value={adjustments[key]}
-                        onPointerDown={beginRange}
-                        onChange={(event) =>
-                          change((scene) => ({
-                            ...scene,
-                            baseBg: {
-                              ...scene.baseBg,
-                              adjustments: photoAdjustments({
-                                ...scene.baseBg.adjustments,
-                                [key]: Number(event.target.value),
-                              }),
-                            },
-                          }))
-                        }
-                      />
-                      <output>{Math.round(adjustments[key] * 100)}%</output>
-                    </label>
-                  ),
-                )}
-                <button
-                  onClick={() =>
-                    change((scene) => ({
-                      ...scene,
-                      baseBg: {
-                        ...scene.baseBg,
-                        adjustments: photoAdjustments(),
-                      },
-                    }))
-                  }
-                >
-                  Reset photo adjustments
-                </button>
-              </fieldset>
-            </details>
-          )}
+          <PhotoModePanel
+            photoMode={photoMode}
+            baseBg={baseBg}
+            adjustments={adjustments}
+            change={change}
+            beginRange={beginRange}
+            backgroundPhotoInput={backgroundPhotoInput}
+            uploading={uploading}
+            ready={ready}
+            selectSection={selectSection}
+          />
           <CanvasViewport
             compact={photoMode}
             aspectRatio={WIDTH / HEIGHT}
@@ -2103,194 +1854,27 @@ export default function Generator({
                   )}
                 </svg>
               )}
-              {baseBg.photo && editingPhoto && (
-                <div
-                  className="photoCanvasCrop"
-                  aria-label="Crop photo directly"
-                >
-                  <div className="photoCropGrid" />
-                  {[
-                    "top-left",
-                    "top",
-                    "top-right",
-                    "right",
-                    "bottom-right",
-                    "bottom",
-                    "bottom-left",
-                    "left",
-                  ].map((position) => (
-                    <button
-                      key={position}
-                      type="button"
-                      className={`photoCropHandle ${position}`}
-                      aria-label={`Adjust crop from ${position.replace("-", " ")}`}
-                      title="Drag to adjust crop"
-                      onPointerDown={cropHandleDown}
-                      onPointerMove={cropHandleMove}
-                      onPointerUp={cropHandleFinish}
-                      onPointerCancel={cropHandleFinish}
-                    >
-                      <EditorIcon name="crop" />
-                    </button>
-                  ))}
-                  <div
-                    className="photoCanvasToolbar"
-                    onPointerDown={(e) => e.stopPropagation()}
-                  >
-                    <span>
-                      Drag the photo to move it, or drag a corner/edge handle to
-                      crop
-                    </span>
-                    <button
-                      aria-label="Zoom photo out"
-                      onClick={() =>
-                        change((scene) => ({
-                          ...scene,
-                          baseBg: {
-                            ...scene.baseBg,
-                            crop: {
-                              ...crop,
-                              zoom: clamp(crop.zoom - 0.1, 1, 3),
-                            },
-                          },
-                        }))
-                      }
-                    >
-                      −
-                    </button>
-                    <button
-                      aria-label="Zoom photo in"
-                      onClick={() =>
-                        change((scene) => ({
-                          ...scene,
-                          baseBg: {
-                            ...scene.baseBg,
-                            crop: {
-                              ...crop,
-                              zoom: clamp(crop.zoom + 0.1, 1, 3),
-                            },
-                          },
-                        }))
-                      }
-                    >
-                      +
-                    </button>
-                    <button
-                      aria-label="Rotate photo right"
-                      onClick={() =>
-                        change((scene) => ({
-                          ...scene,
-                          baseBg: {
-                            ...scene.baseBg,
-                            crop: {
-                              ...crop,
-                              rotation: (crop.rotation + 90) % 360,
-                            },
-                          },
-                        }))
-                      }
-                    >
-                      ↻
-                    </button>
-                    <button onClick={() => setEditingPhoto(false)}>Done</button>
-                  </div>
-                </div>
-              )}
-              {!photoMode && !welcomeDismissed && (
-                <section
-                  className="firstCreationGuide"
-                  aria-label="Your first creation"
-                >
-                  <button
-                    className="guideClose"
-                    aria-label="Close getting started guide"
-                    onClick={finishWelcome}
-                  >
-                    ×
-                  </button>
-                  <small>STEP {welcomeStep} OF 3</small>
-                  {welcomeStep === 1 ? (
-                    <>
-                      <h2>Choose a scene to begin</h2>
-                      <p>
-                        Start with a ready-made landscape. Its trees and houses
-                        will be editable.
-                      </p>
-                      <div className="guideSceneChoices">
-                        {onboardingScenes.map((background) => (
-                          <button
-                            key={background.src}
-                            onClick={() => chooseBackground(background)}
-                          >
-                            <img
-                              src={
-                                backgrounds.find(
-                                  (entry) =>
-                                    editableBackground(entry)?.src ===
-                                    background.src,
-                                )?.src
-                              }
-                              alt=""
-                            />
-                            <span>{background.name}</span>
-                          </button>
-                        ))}
-                      </div>
-                      <button
-                        className="guideTextButton"
-                        onClick={() => selectSection("backgrounds")}
-                      >
-                        Browse all backgrounds
-                      </button>
-                    </>
-                  ) : welcomeStep === 2 ? (
-                    <>
-                      <h2>Make it yours</h2>
-                      <p>
-                        Add a tree, flower, or animal. Matching suggestions
-                        appear at the top of Elements.
-                      </p>
-                      <button
-                        className="guidePrimary"
-                        onClick={() => selectSection("elements")}
-                      >
-                        Choose an object
-                      </button>
-                      <button
-                        className="guideTextButton"
-                        onClick={() => selectSection("draw")}
-                      >
-                        Or draw something
-                      </button>
-                    </>
-                  ) : (
-                    <>
-                      <h2>Your scene is taking shape</h2>
-                      <p>
-                        Keep arranging, or save your work and download the
-                        finished picture.
-                      </p>
-                      <div className="guideFinishActions">
-                        <button
-                          className="guidePrimary"
-                          onClick={() => void saveToCreations()}
-                        >
-                          Save creation
-                        </button>
-                        <button onClick={() => setDownloadDialogOpen(true)}>
-                          Download image
-                        </button>
-                      </div>
-                      <button
-                        className="guideTextButton"
-                        onClick={finishWelcome}
-                      >
-                        Keep creating
-                      </button>
-                    </>
-                  )}
-                </section>
-              )}
+              <PhotoCropOverlay
+                baseBg={baseBg}
+                crop={crop}
+                editingPhoto={editingPhoto}
+                setEditingPhoto={setEditingPhoto}
+                change={change}
+                cropHandleDown={cropHandleDown}
+                cropHandleMove={cropHandleMove}
+                cropHandleFinish={cropHandleFinish}
+              />
+              <FirstCreationGuide
+                photoMode={photoMode}
+                welcomeDismissed={welcomeDismissed}
+                welcomeStep={welcomeStep}
+                onboardingScenes={onboardingScenes}
+                chooseBackground={chooseBackground}
+                finishWelcome={finishWelcome}
+                saveToCreations={saveToCreations}
+                setDownloadDialogOpen={setDownloadDialogOpen}
+                selectSection={selectSection}
+              />
 
               {[...items]
                 .filter((item) => !item.hidden)

@@ -2,6 +2,7 @@ import { BLOB_COLORS, BLOB_NAMES } from "@/lib/blob-shapes";
 import { EFFECT_NAMES, SHAPE_NAMES, shapeAsset } from "@/lib/scene";
 import type { Asset } from "@/lib/scene";
 import type { Section } from "./types";
+
 /** Shapes and decorative effects panel. */
 export default function ShapeTools({
   section,

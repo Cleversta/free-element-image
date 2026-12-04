@@ -5,6 +5,7 @@ import { backgroundKey } from "@/lib/scene";
 import { pickerThumbnail } from "@/lib/thumbnails";
 import type { Background, EditorState, Scene } from "@/lib/scene";
 import type { Section } from "./types";
+
 /** Background panel: scene moods, photo upload, and the searchable background grid. */
 export default function BackgroundPicker({
   state,

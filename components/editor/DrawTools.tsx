@@ -1,4 +1,5 @@
 import type { Section } from "./types";
+
 /** Drawing panel: brush type, color, size and stamp spacing. */
 export default function DrawTools({
   brushKind,

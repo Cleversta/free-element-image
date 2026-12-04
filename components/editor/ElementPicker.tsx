@@ -3,6 +3,7 @@ import { pickerThumbnail } from "@/lib/thumbnails";
 import type { Asset } from "@/lib/scene";
 import type { matchingElements } from "@/lib/matching-elements";
 import type { Section } from "./types";
+
 /** Element panel: scene-matched suggestions, category tiles, and search results. */
 export default function ElementPicker({
   section,
