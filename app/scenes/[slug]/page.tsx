@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import InformationPage from "@/components/InformationPage";
 import { starterScene, starterScenes } from "@/lib/starter-scenes";
 import { pageMetadata, SITE_URL } from "@/lib/seo";
-import { structuredData } from "@/lib/structured-data";
+import { imageLicenseFields, structuredData } from "@/lib/structured-data";
 
 export const dynamicParams = false;
 export function generateStaticParams() {
@@ -119,6 +119,7 @@ export default async function ScenePage({
             height: 800,
             creator: { "@type": "Organization", name: "Freelement Images" },
             encodingFormat: "image/png",
+            ...imageLicenseFields(SITE_URL, "© Freelement Images"),
           }),
         }}
       />
